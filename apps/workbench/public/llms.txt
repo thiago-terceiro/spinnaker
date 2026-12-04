@@ -1,0 +1,10 @@
+# Spinnaker — Agent-Native Design System & Verification Workbench
+
+> Spinnaker treats a financial Design System as a machine-readable contract, progressive-disclosure skill router, Model Context Protocol (MCP) server, AST hard-steer linter, and live verification workbench.
+
+## Packages
+- `@spinnaker/tokens`: Semantic token engine (`modern-ledger`, `classic-compat`, `merchant-checkout`), CSP-safe CSS custom properties, WCAG AAA (>=7.0:1).
+- `@spinnaker/ui`: `<Box>`, `<Stack>`, `<Inline>`, `<Text>`, `<Button>`, `<Badge>`, `<MetricCard>`, `<TransactionTable>`, `<ActionModal>`, `<FilterBar>`.
+- `@spinnaker/eslint-plugin`: `spinnaker/no-raw-dom-primitives`, `spinnaker/no-hardcoded-style-values`, `spinnaker/no-bare-financial-number`.
+- `@spinnaker/mcp-server`: `spinnaker_list_components`, `spinnaker_get_component_contract`, `spinnaker_resolve_theme_tokens`, `spinnaker_verify_ui_snippet`.
+- `@spinnaker/workbench`: 5-tab verification studio.

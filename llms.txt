@@ -1,0 +1,23 @@
+# Spinnaker — Agent-Native Design System & Verification Workbench
+
+> Spinnaker treats a financial Design System as a machine-readable contract, progressive-disclosure skill router, Model Context Protocol (MCP) server, AST hard-steer linter, and live verification workbench.
+
+## Architecture & Packages
+- `packages/tokens` (`@spinnaker/tokens`): Semantic token engine (`modern-ledger`, `classic-compat`, `merchant-checkout`), CSP-safe CSS custom properties, WCAG 2.2 AAA (>=7.0:1) color palette, and `<SpinnakerThemeProvider mode="subtree">`.
+- `packages/ui` (`@spinnaker/ui`): Zero-HTML-leakage layout primitives (`<Box>`, `<Stack>`, `<Inline>`, `<Text>`, `<Button>`, `<Badge>`) and financial components (`<MetricCard>`, `<TransactionTable>`, `<ActionModal>`, `<FilterBar>`) backed by minor-unit integer `CurrencyAmount` & `BasisPoints`.
+- `packages/eslint-plugin` (`@spinnaker/eslint-plugin`): Hard-steer AST rules (`no-raw-dom-primitives`, `no-hardcoded-style-values`, `no-bare-financial-number`) with deterministic `--fix` transforms and browser-safe `verifyUiSnippet`.
+- `packages/mcp-server` (`@spinnaker/mcp-server`): MCP server (`@modelcontextprotocol/sdk` + `zod`) and browser JSON-RPC 2.0 client exposing `spinnaker_list_components`, `spinnaker_get_component_contract`, `spinnaker_resolve_theme_tokens`, and `spinnaker_verify_ui_snippet`.
+- `apps/workbench` (`@spinnaker/workbench`): Interactive 5-tab verification studio (Steering Sandbox, Subtree Migrator, Multi-Signal Comment Anchoring, MCP & Skill Explorer, Benchmarks & AST Linter Sandbox).
+
+## Agent Infrastructure
+- [UI Platform Architect](.agents/agents/ui-platform-architect.md): Main & subagent contract-first frontend architect.
+- [Observer Auditor](.agents/agents/observer-auditor.md): Read-only transcript & guardrail compliance auditor.
+- [Spinnaker UI Skill](skills/spinnaker-ui/SKILL.md): Progressive-disclosure skill router.
+- [Full Context Spec](llms-full.txt): Complete API contracts, token values, and workflows.
+
+## Commands
+- `pnpm build` — Build all workspace packages via Turborepo
+- `pnpm typecheck` — Strict TypeScript check across all packages
+- `pnpm lint` — Biome lint & formatting verification
+- `pnpm test` — Vitest unit tests across all packages
+- `pnpm test:e2e` — Playwright + Axe-Core WCAG AAA E2E suite

@@ -1,0 +1,10 @@
+# Spinnaker — Complete Machine-Readable Specification (`llms-full.txt`)
+
+## 1. Core Contracts & Invariants
+1. **Zero Raw DOM Leakage**: Product views MUST NEVER use raw `<div>`, `<span>`, `<button>`, or custom CSS files. Use `<Box>`, `<Stack>`, `<Inline>`, `<Text>`, and `<Button>` from `@spinnaker/ui`.
+2. **Zero Hardcoded Styles**: Never use hex literals (`#635bff`), arbitrary `px` strings, or Tailwind utility strings (`p-4`, `bg-indigo-600`). Always reference semantic tokens (`space.200`, `surface.primary`, `text.primary`, `accent.primary`).
+3. **Zero Bare Financial Numbers**: Never pass JS floating-point `number` values to monetary or rate props (`129.99`). Construct branded minor-unit integer types:
+   - `currencyAmount(12999, 'EUR')` -> `CurrencyAmount` (`formatCurrency(...)`)
+   - `basisPoints(425)` -> `BasisPoints` (`formatBasisPoints(...)` -> `+4.25%` or `425 bps`)
+4. **CSP-Safe Local Subtree Theming**: Wrap embedded widgets with `<SpinnakerThemeProvider mode="subtree" theme="classic-compat | merchant-checkout | modern-ledger">`.
+5. **WCAG 2.1 / 2.2 Level AAA**: Minimum 44x44px hit targets, >= 7.0:1 normal text contrast, WCAG 2.5.3 Label in Name, and contextual `aria-label` disambiguation.
