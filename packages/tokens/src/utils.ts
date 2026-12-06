@@ -116,7 +116,7 @@ export function computeContrastRatio(foregroundHex: string, backgroundHex: strin
   const l2 = relativeLuminance(bg);
   const lighter = Math.max(l1, l2);
   const darker = Math.min(l1, l2);
-  return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
+  return (lighter + 0.05) / (darker + 0.05);
 }
 
 export function findNearestColorToken(

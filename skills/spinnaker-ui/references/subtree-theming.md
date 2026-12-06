@@ -9,7 +9,7 @@ Spinnaker supports zero-runtime-overhead, CSP-safe **Local Subtree Theming** so 
 
 ## Usage
 ```tsx
-import { SpinnakerThemeProvider } from '@spinnaker/tokens';
+import { SpinnakerThemeProvider } from '@spinnaker/tokens/react';
 import '@spinnaker/tokens/styles.css';
 
 <SpinnakerThemeProvider mode="subtree" theme="classic-compat">

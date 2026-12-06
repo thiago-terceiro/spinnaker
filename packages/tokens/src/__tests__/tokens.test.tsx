@@ -94,6 +94,17 @@ describe('@spinnaker/tokens', () => {
     expect(computeContrastRatio('#0a0a0a', '#ffffff')).toBeGreaterThan(19.0);
   });
 
+  it('preserves floating-point precision in computeContrastRatio without rounding up near 3:1', () => {
+    const nearThreeGray = computeContrastRatio('#959595', '#ffffff');
+    expect(nearThreeGray).toBeGreaterThan(2.995);
+    expect(nearThreeGray).toBeLessThan(3.0);
+    expect(nearThreeGray.toFixed(2)).toBe('3.00');
+
+    const closerToThree = computeContrastRatio('#9494a0', '#ffffff');
+    expect(closerToThree).toBeGreaterThan(2.998);
+    expect(closerToThree).toBeLessThan(3.0);
+  });
+
   it('resolves theme tokens and CSS variables cleanly by category', () => {
     const full = resolveThemeTokens('merchant-checkout');
     expect(full.colors?.['accent.primary']).toBe('#064e3b');

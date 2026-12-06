@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -54,22 +55,107 @@ describe('@spinnaker/tokens pure entrypoint & package exports', () => {
     expect(resolved.colors?.['accent.primary']).toBe('#1e3a8a');
   });
 
-  it('declares ., ./react, and ./styles.css exports cleanly in package.json', () => {
+  it('resolves @spinnaker/tokens and @spinnaker/tokens/react against built artifacts without React on root', () => {
     const pkgJson = JSON.parse(readFileSync(resolve(PKG_ROOT, 'package.json'), 'utf8')) as {
-      exports: Record<string, unknown>;
+      exports: {
+        '.': { import: string; types: string };
+        './react': { import: string; types: string };
+        './styles.css': string;
+      };
       peerDependenciesMeta?: { react?: { optional?: boolean } };
     };
 
-    expect(pkgJson.exports['.']).toEqual({
-      types: './dist/index.d.ts',
-      import: './dist/index.js',
-    });
-    expect(pkgJson.exports['./react']).toEqual({
-      types: './dist/react.d.ts',
-      import: './dist/react.js',
-    });
-    expect(pkgJson.exports['./styles.css']).toBe('./src/styles/themes.css');
+    const rootEntry = resolve(PKG_ROOT, pkgJson.exports['.'].import);
+    const rootTypes = resolve(PKG_ROOT, pkgJson.exports['.'].types);
+    const reactEntry = resolve(PKG_ROOT, pkgJson.exports['./react'].import);
+    const reactTypes = resolve(PKG_ROOT, pkgJson.exports['./react'].types);
+    const stylesEntry = resolve(PKG_ROOT, pkgJson.exports['./styles.css']);
+
+    for (const filePath of [rootEntry, rootTypes, reactEntry, reactTypes, stylesEntry]) {
+      expect(existsSync(filePath), `Expected built artifact at ${filePath}`).toBe(true);
+    }
     expect(pkgJson.peerDependenciesMeta?.react?.optional).toBe(true);
+
+    const rootDts = readFileSync(rootTypes, 'utf8');
+    const reactDts = readFileSync(reactTypes, 'utf8');
+    expect(rootDts).not.toMatch(/from\s+['"]react/);
+    expect(rootDts).toContain('computeContrastRatio');
+    expect(rootDts).toContain('resolveThemeTokens');
+    expect(reactDts).toContain('SpinnakerThemeProvider');
+    expect(reactDts).toContain('useSpinnakerTheme');
+
+    const rootCheckScript = [
+      "import { registerHooks } from 'node:module';",
+      "import { fileURLToPath } from 'node:url';",
+      "registerHooks({ resolve(s, c, next) { if (s === 'react' || s.startsWith('react/')) throw new Error('FORBIDDEN_REACT_IMPORT: ' + s); return next(s, c); } });",
+      "const resolvedPath = fileURLToPath(import.meta.resolve('@spinnaker/tokens'));",
+      "const mod = await import('@spinnaker/tokens');",
+      'console.log(JSON.stringify({',
+      '  resolvedPath,',
+      '  keys: Object.keys(mod).sort(),',
+      "  hasProvider: 'SpinnakerThemeProvider' in mod,",
+      "  hasHook: 'useSpinnakerTheme' in mod,",
+      "  accent: mod.resolveThemeTokens('modern-ledger', 'color').colors['accent.primary'],",
+      "  nearThree: mod.computeContrastRatio('#959595', '#ffffff'),",
+      '}));',
+    ].join('\n');
+
+    const rootStdout = execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', rootCheckScript],
+      {
+        cwd: PKG_ROOT,
+        encoding: 'utf8',
+      },
+    );
+    const rootParsed = JSON.parse(rootStdout) as {
+      resolvedPath: string;
+      keys: string[];
+      hasProvider: boolean;
+      hasHook: boolean;
+      accent: string;
+      nearThree: number;
+    };
+
+    expect(resolve(rootParsed.resolvedPath)).toBe(rootEntry);
+    expect(rootParsed.hasProvider).toBe(false);
+    expect(rootParsed.hasHook).toBe(false);
+    expect(rootParsed.keys).toContain('computeContrastRatio');
+    expect(rootParsed.keys).toContain('resolveThemeTokens');
+    expect(rootParsed.accent).toBe('#1e3a8a');
+    expect(rootParsed.nearThree).toBeLessThan(3);
+
+    const reactCheckScript = [
+      "import { fileURLToPath } from 'node:url';",
+      "const resolvedPath = fileURLToPath(import.meta.resolve('@spinnaker/tokens/react'));",
+      "const mod = await import('@spinnaker/tokens/react');",
+      'console.log(JSON.stringify({',
+      '  resolvedPath,',
+      '  keys: Object.keys(mod).sort(),',
+      '  providerType: typeof mod.SpinnakerThemeProvider,',
+      '  hookType: typeof mod.useSpinnakerTheme,',
+      '}));',
+    ].join('\n');
+
+    const reactStdout = execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', reactCheckScript],
+      {
+        cwd: PKG_ROOT,
+        encoding: 'utf8',
+      },
+    );
+    const reactParsed = JSON.parse(reactStdout) as {
+      resolvedPath: string;
+      keys: string[];
+      providerType: string;
+      hookType: string;
+    };
+
+    expect(resolve(reactParsed.resolvedPath)).toBe(reactEntry);
+    expect(reactParsed.keys).toEqual(['SpinnakerThemeProvider', 'useSpinnakerTheme']);
+    expect(reactParsed.providerType).toBe('function');
+    expect(reactParsed.hookType).toBe('function');
   });
 
   it('maintains 100% key/value parity between tokens.ts and styles/themes.css', () => {
