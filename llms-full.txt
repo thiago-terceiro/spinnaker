@@ -1,0 +1,36 @@
+# Spinnaker — Complete Machine-Readable Specification (`llms-full.txt`)
+
+## 1. Core Contracts & Invariants
+1. **Zero Raw DOM Leakage**: Product views MUST NEVER use raw `<div>`, `<span>`, `<button>`, or custom CSS files. Use `<Box>`, `<Stack>`, `<Inline>`, `<Text>`, and `<Button>` from `@spinnaker/ui`.
+2. **Zero Hardcoded Styles**: Never use hex literals (`#635bff`), arbitrary `px` strings, or Tailwind utility strings (`p-4`, `bg-indigo-600`). Always reference semantic tokens (`space.200`, `surface.primary`, `text.primary`, `accent.primary`).
+3. **Zero Bare Financial Numbers**: Never pass JS floating-point `number` values to monetary or rate props (`129.99`). Construct branded minor-unit integer types:
+   - `currencyAmount(12999, 'EUR')` -> `CurrencyAmount` (`formatCurrency(...)`)
+   - `basisPoints(425)` -> `BasisPoints` (`formatBasisPoints(...)` -> `+4.25%` or `425 bps`)
+4. **CSP-Safe Local Subtree Theming**: Wrap embedded widgets with `<SpinnakerThemeProvider mode="subtree" theme="classic-compat | merchant-checkout | modern-ledger">`. Scopes `data-spinnaker-theme` CSS custom properties without global leakage or inline `<style>` injection.
+5. **WCAG 2.1 / 2.2 Level AAA**:
+   - Minimum 44x44px hit targets on every interactive control.
+   - >= 7.0:1 contrast ratio for all normal text against backing surfaces across all 3 themes.
+   - WCAG 2.5.3 Label in Name: visual text appears at the beginning of `aria-label`.
+   - WCAG 4.1.2 Disambiguation: repeated row actions include target item ID/context.
+
+## 2. MCP Server Tools (`@spinnaker/mcp-server`)
+- `spinnaker_list_components`: Compact component manifest and usage guidance.
+- `spinnaker_get_component_contract`: Exact TypeScript prop schema, accessibility invariants, and canonical Markdoc code example + AST.
+- `spinnaker_resolve_theme_tokens`: Resolves semantic token aliases across `modern-ledger`, `classic-compat`, and `merchant-checkout`.
+- `spinnaker_verify_ui_snippet`: Runs AST hard-steer verifier (`@spinnaker/eslint-plugin`) and returns blocking errors + deterministic autofixed TSX.
+
+## 3. ESLint Hard-Steer Rules (`@spinnaker/eslint-plugin`)
+- `spinnaker/no-raw-dom-primitives`
+- `spinnaker/no-hardcoded-style-values`
+- `spinnaker/no-bare-financial-number`
+
+## 4. Multi-Signal Comment Anchoring (`apps/workbench`)
+Captures 7 signals per pinned design review comment:
+1. `semanticLabel`
+2. `stableId`
+3. `textEvidence`
+4. `domPath`
+5. `listKey`
+6. `surroundingState`
+7. `isUniqueAtCreation`
+Resolves rewrites deterministically into `Attached`, `Needs Review`, or `Orphaned`.

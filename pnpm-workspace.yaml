@@ -1,0 +1,11 @@
+packages:
+  - 'packages/*'
+  - 'apps/*'
+
+allowBuilds:
+  esbuild: true
+  '@biomejs/biome': true
+  '@parcel/watcher': true
+  turbo: true
+  unrs-resolver: true
+  msw: true

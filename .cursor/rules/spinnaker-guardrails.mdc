@@ -1,0 +1,15 @@
+---
+description: Spinnaker Hard-Steer UI Guardrails synced with skills/spinnaker-ui/SKILL.md
+globs:
+  - "apps/**/*.tsx"
+  - "packages/ui/**/*.tsx"
+alwaysApply: false
+---
+
+# Spinnaker UI Guardrails
+
+1. Read `skills/spinnaker-ui/SKILL.md` and load only the matching reference doc before authoring UI views.
+2. Never use raw `<div>`, `<span>`, `<button>`, or custom `.css` files inside product views. Compose with `<Box>`, `<Stack>`, `<Inline>`, `<Text>`, and `<Button>` from `@spinnaker/ui`.
+3. Never hardcode hex colors (`#635bff`), pixel literals (`16px`), or Tailwind utility classes (`p-4`, `text-sm`, `bg-indigo-600`). Use `@spinnaker/tokens` semantic names.
+4. Never pass bare JS `number` values to monetary or rate props. Always construct `currencyAmount(minorUnits, currency)` or `basisPoints(bps)`.
+5. All interactive elements must satisfy WCAG 2.2 Level AAA (`>= 44x44px` hit target, `>= 7.0:1` contrast, WCAG 2.5.3 Label in Name, contextual `aria-label` on repeated actions).

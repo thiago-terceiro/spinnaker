@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.turbo/
+storybook-static/
+.storybook-static/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.env
+.env.local
+coverage/
