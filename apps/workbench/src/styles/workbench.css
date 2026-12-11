@@ -224,6 +224,89 @@ body {
   vertical-align: middle;
 }
 
+.wb-color-swatch {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--sp-radius-sm);
+  border: 1px solid var(--sp-border-strong);
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.wb-color-swatch[data-css-var="--sp-surface-canvas"] {
+  background-color: var(--sp-surface-canvas);
+}
+.wb-color-swatch[data-css-var="--sp-surface-primary"] {
+  background-color: var(--sp-surface-primary);
+}
+.wb-color-swatch[data-css-var="--sp-surface-secondary"] {
+  background-color: var(--sp-surface-secondary);
+}
+.wb-color-swatch[data-css-var="--sp-surface-accent-subtle"] {
+  background-color: var(--sp-surface-accent-subtle);
+}
+.wb-color-swatch[data-css-var="--sp-surface-success-subtle"] {
+  background-color: var(--sp-surface-success-subtle);
+}
+.wb-color-swatch[data-css-var="--sp-surface-warning-subtle"] {
+  background-color: var(--sp-surface-warning-subtle);
+}
+.wb-color-swatch[data-css-var="--sp-surface-danger-subtle"] {
+  background-color: var(--sp-surface-danger-subtle);
+}
+.wb-color-swatch[data-css-var="--sp-text-primary"] {
+  background-color: var(--sp-text-primary);
+}
+.wb-color-swatch[data-css-var="--sp-text-secondary"] {
+  background-color: var(--sp-text-secondary);
+}
+.wb-color-swatch[data-css-var="--sp-text-muted"] {
+  background-color: var(--sp-text-muted);
+}
+.wb-color-swatch[data-css-var="--sp-text-inverse"] {
+  background-color: var(--sp-text-inverse);
+}
+.wb-color-swatch[data-css-var="--sp-text-accent"] {
+  background-color: var(--sp-text-accent);
+}
+.wb-color-swatch[data-css-var="--sp-text-success"] {
+  background-color: var(--sp-text-success);
+}
+.wb-color-swatch[data-css-var="--sp-text-warning"] {
+  background-color: var(--sp-text-warning);
+}
+.wb-color-swatch[data-css-var="--sp-text-danger"] {
+  background-color: var(--sp-text-danger);
+}
+.wb-color-swatch[data-css-var="--sp-accent-primary"] {
+  background-color: var(--sp-accent-primary);
+}
+.wb-color-swatch[data-css-var="--sp-accent-primary-hover"] {
+  background-color: var(--sp-accent-primary-hover);
+}
+.wb-color-swatch[data-css-var="--sp-danger-primary"] {
+  background-color: var(--sp-danger-primary);
+}
+.wb-color-swatch[data-css-var="--sp-danger-primary-hover"] {
+  background-color: var(--sp-danger-primary-hover);
+}
+.wb-color-swatch[data-css-var="--sp-border-keyline"] {
+  background-color: var(--sp-border-keyline);
+}
+.wb-color-swatch[data-css-var="--sp-border-strong"] {
+  background-color: var(--sp-border-strong);
+}
+.wb-color-swatch[data-css-var="--sp-border-focus"] {
+  background-color: var(--sp-border-focus);
+}
+.wb-color-swatch[data-css-var="--sp-border-accent"] {
+  background-color: var(--sp-border-accent);
+}
+.wb-color-swatch[data-css-var="--sp-border-danger"] {
+  background-color: var(--sp-border-danger);
+}
+
 .wb-sr-only {
   position: absolute;
   width: 1px;
