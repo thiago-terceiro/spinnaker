@@ -1,6 +1,5 @@
 import {
   COLOR_CSS_VAR_MAP,
-  resolveThemeTokens,
   type SemanticColorToken,
   SPINNAKER_THEMES,
   type SpinnakerThemeName,
@@ -17,9 +16,11 @@ import {
   Stack,
   Text,
 } from '@spinnaker/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Q4_KPI_SPARKLINE } from '../data/fintechData.js';
 import { useI18n } from '../i18n/I18nContext.js';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const COLOR_TOKEN_ENTRIES = Object.entries(COLOR_CSS_VAR_MAP) as ReadonlyArray<
   readonly [SemanticColorToken, string]
@@ -44,7 +45,7 @@ export function ColorExplorerTab() {
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedbackState | null>(null);
   const scopeRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const node = scopeRef.current;
     if (!node || typeof window === 'undefined') return;
     const scopeElement = node.closest('[data-spinnaker-theme]') ?? node;
@@ -74,8 +75,8 @@ export function ColorExplorerTab() {
     }
   };
 
-  const activeComputed = computedState?.theme === selectedTheme ? computedState.values : undefined;
-  const fallbackColors = resolveThemeTokens(selectedTheme, 'color').colors;
+  const hasMeasuredCurrentTheme = computedState?.theme === selectedTheme;
+  const activeComputed = hasMeasuredCurrentTheme ? computedState.values : undefined;
 
   return (
     <Stack gap="space.400">
@@ -198,8 +199,11 @@ export function ColorExplorerTab() {
                     <tbody>
                       {COLOR_TOKEN_ENTRIES.map(([token, cssVar]) => {
                         const computedValue = activeComputed?.[token];
-                        const resolvedValue = computedValue ?? fallbackColors?.[token] ?? '';
-                        const valueSource = computedValue ? 'computed' : 'fallback';
+                        const valueSource = !hasMeasuredCurrentTheme
+                          ? 'pending'
+                          : computedValue
+                            ? 'computed'
+                            : 'unavailable';
                         return (
                           <tr key={token} data-testid={`token-row-${token}`}>
                             <td>
@@ -220,15 +224,28 @@ export function ColorExplorerTab() {
                               </Text>
                             </td>
                             <td data-value-source={valueSource}>
-                              <Text
-                                as="span"
-                                variant="mono"
-                                color="text.primary"
-                                tabular
-                                data-testid={`token-value-${token}`}
-                              >
-                                {resolvedValue}
-                              </Text>
+                              {valueSource === 'computed' ? (
+                                <Text
+                                  as="span"
+                                  variant="mono"
+                                  color="text.primary"
+                                  tabular
+                                  data-testid={`token-value-${token}`}
+                                >
+                                  {computedValue}
+                                </Text>
+                              ) : valueSource === 'unavailable' ? (
+                                <Badge status="flagged" data-testid={`token-value-${token}`}>
+                                  {t('colorExplorerValueUnavailable')}
+                                </Badge>
+                              ) : (
+                                <Text
+                                  as="span"
+                                  variant="mono"
+                                  color="text.muted"
+                                  data-testid={`token-value-${token}`}
+                                />
+                              )}
                             </td>
                             <td>
                               <Button

@@ -73,68 +73,82 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
     );
     expect(await explorerScope.evaluate((el) => el.querySelectorAll('[style]').length)).toBe(0);
 
-    const readThemeSnapshot = async () =>
-      page.evaluate(() => {
+    const themeExpectations = [
+      {
+        theme: 'modern-ledger',
+        accentHex: '#1e3a8a',
+        accentRgb: 'rgb(30, 58, 138)',
+        canvasHex: '#f8fafc',
+        canvasRgb: 'rgb(248, 250, 252)',
+      },
+      {
+        theme: 'classic-compat',
+        accentHex: '#1e3a5f',
+        accentRgb: 'rgb(30, 58, 95)',
+        canvasHex: '#f5f3ee',
+        canvasRgb: 'rgb(245, 243, 238)',
+      },
+      {
+        theme: 'merchant-checkout',
+        accentHex: '#064e3b',
+        accentRgb: 'rgb(6, 78, 59)',
+        canvasHex: '#f4f7f6',
+        canvasRgb: 'rgb(244, 247, 246)',
+      },
+    ] as const;
+
+    const accentSwatch = page.locator('.wb-color-swatch[data-css-var="--sp-accent-primary"]');
+    const canvasSwatch = page.locator('.wb-color-swatch[data-css-var="--sp-surface-canvas"]');
+    const explorerCanvas = page.getByTestId('color-explorer-canvas');
+    const previewSparkline = page.locator('[data-testid="color-explorer-preview"] svg polyline');
+
+    for (const expected of themeExpectations) {
+      if (expected.theme !== 'modern-ledger') {
+        await page.getByRole('button', { name: expected.theme }).click();
+      }
+
+      await expect(explorerScope).toHaveAttribute('data-spinnaker-theme', expected.theme);
+      await expect(page.locator('td[data-value-source="computed"]')).toHaveCount(24);
+      await expect(page.locator('td[data-value-source="unavailable"]')).toHaveCount(0);
+
+      await expect(page.getByTestId('token-value-accent.primary')).toHaveText(expected.accentHex);
+      await expect(page.getByTestId('token-value-surface.canvas')).toHaveText(expected.canvasHex);
+
+      const computedProps = await page.evaluate(() => {
         const root = document.querySelector('[data-testid="workbench-root-theme"]');
         const scope = document.querySelector('[data-testid="color-explorer-scope"]');
-        const canvas = document.querySelector('[data-testid="color-explorer-canvas"]');
-        const sparkline = document.querySelector(
-          '[data-testid="color-explorer-preview"] svg polyline',
-        );
-        if (!root || !scope || !canvas || !sparkline) {
-          throw new Error('Missing Color Explorer DOM elements');
+        if (!root || !scope) {
+          throw new Error('Missing Color Explorer root or scope element');
         }
         const rootCs = window.getComputedStyle(root);
         const scopeCs = window.getComputedStyle(scope);
-        const canvasCs = window.getComputedStyle(canvas);
-        const sparklineCs = window.getComputedStyle(sparkline);
         return {
-          rootTheme: root.getAttribute('data-spinnaker-theme'),
           rootAccent: rootCs.getPropertyValue('--sp-accent-primary').trim(),
-          scopeTheme: scope.getAttribute('data-spinnaker-theme'),
           scopeAccent: scopeCs.getPropertyValue('--sp-accent-primary').trim(),
           scopeCanvas: scopeCs.getPropertyValue('--sp-surface-canvas').trim(),
-          canvasBg: canvasCs.backgroundColor,
-          sparklineStroke: sparklineCs.stroke,
         };
       });
 
-    const modernSnap = await readThemeSnapshot();
-    expect(modernSnap.rootTheme).toBe('modern-ledger');
-    expect(modernSnap.rootAccent).toBe('#1e3a8a');
-    expect(modernSnap.scopeTheme).toBe('modern-ledger');
-    expect(modernSnap.scopeAccent).toBe('#1e3a8a');
-    expect(modernSnap.scopeCanvas).toBe('#f8fafc');
-    await expect(page.getByTestId('token-value-accent.primary')).toHaveText('#1e3a8a');
-    await expect(page.getByTestId('token-value-surface.canvas')).toHaveText('#f8fafc');
-    await assertWcagAaaClean(page, 'Tab 1 Color Explorer modern-ledger (Desktop)');
-    await assertMinTouchTargets(page);
+      expect(computedProps.scopeAccent).toBe(expected.accentHex);
+      expect(computedProps.scopeCanvas).toBe(expected.canvasHex);
 
-    await page.getByRole('button', { name: 'classic-compat' }).click();
-    const classicSnap = await readThemeSnapshot();
-    expect(classicSnap.rootTheme).toBe('modern-ledger');
-    expect(classicSnap.rootAccent).toBe('#1e3a8a');
-    expect(classicSnap.scopeTheme).toBe('classic-compat');
-    expect(classicSnap.scopeAccent).toBe('#1e3a5f');
-    expect(classicSnap.scopeCanvas).toBe('#f5f3ee');
-    expect(classicSnap.canvasBg).not.toBe(modernSnap.canvasBg);
-    expect(classicSnap.sparklineStroke).not.toBe(modernSnap.sparklineStroke);
-    await expect(page.getByTestId('token-value-accent.primary')).toHaveText('#1e3a5f');
-    await expect(page.getByTestId('token-value-surface.canvas')).toHaveText('#f5f3ee');
-    await assertWcagAaaClean(page, 'Tab 1 Color Explorer classic-compat (Desktop)');
+      await expect(accentSwatch).toHaveCSS('background-color', expected.accentRgb);
+      await expect(canvasSwatch).toHaveCSS('background-color', expected.canvasRgb);
+      await expect(explorerCanvas).toHaveCSS('background-color', expected.canvasRgb);
+      await expect(previewSparkline).toHaveCSS('stroke', expected.accentRgb);
 
-    await page.getByRole('button', { name: 'merchant-checkout' }).click();
-    const checkoutSnap = await readThemeSnapshot();
-    expect(checkoutSnap.rootTheme).toBe('modern-ledger');
-    expect(checkoutSnap.rootAccent).toBe('#1e3a8a');
-    expect(checkoutSnap.scopeTheme).toBe('merchant-checkout');
-    expect(checkoutSnap.scopeAccent).toBe('#064e3b');
-    expect(checkoutSnap.scopeCanvas).toBe('#f4f7f6');
-    expect(checkoutSnap.canvasBg).not.toBe(classicSnap.canvasBg);
-    expect(checkoutSnap.sparklineStroke).not.toBe(modernSnap.sparklineStroke);
-    await expect(page.getByTestId('token-value-accent.primary')).toHaveText('#064e3b');
-    await expect(page.getByTestId('token-value-surface.canvas')).toHaveText('#f4f7f6');
-    await assertWcagAaaClean(page, 'Tab 1 Color Explorer merchant-checkout (Desktop)');
+      await expect(page.locator('html')).toHaveAttribute('data-spinnaker-theme', 'modern-ledger');
+      await expect(page.getByTestId('workbench-root-theme')).toHaveAttribute(
+        'data-spinnaker-theme',
+        'modern-ledger',
+      );
+      expect(computedProps.rootAccent).toBe('#1e3a8a');
+
+      await assertWcagAaaClean(page, `Tab 1 Color Explorer ${expected.theme} (Desktop)`);
+      if (expected.theme === 'modern-ledger') {
+        await assertMinTouchTargets(page);
+      }
+    }
 
     expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(
       initialStyleTagCount,

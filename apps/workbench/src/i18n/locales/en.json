@@ -84,5 +84,6 @@
   "colorExplorerColAction": "Action",
   "colorExplorerCopyAction": "Copy",
   "colorExplorerCopySuccess": "Copied {cssVar} to clipboard.",
-  "colorExplorerCopyFailure": "Could not copy {cssVar}. Clipboard access is unavailable."
+  "colorExplorerCopyFailure": "Could not copy {cssVar}. Clipboard access is unavailable.",
+  "colorExplorerValueUnavailable": "Unavailable"
 }

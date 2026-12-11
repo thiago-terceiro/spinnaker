@@ -84,5 +84,6 @@
   "colorExplorerColAction": "Acción",
   "colorExplorerCopyAction": "Copiar",
   "colorExplorerCopySuccess": "{cssVar} copiado al portapapeles.",
-  "colorExplorerCopyFailure": "No se pudo copiar {cssVar}. El acceso al portapapeles no está disponible."
+  "colorExplorerCopyFailure": "No se pudo copiar {cssVar}. El acceso al portapapeles no está disponible.",
+  "colorExplorerValueUnavailable": "No disponible"
 }

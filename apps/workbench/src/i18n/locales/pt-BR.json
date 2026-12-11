@@ -84,5 +84,6 @@
   "colorExplorerColAction": "Ação",
   "colorExplorerCopyAction": "Copiar",
   "colorExplorerCopySuccess": "{cssVar} copiado para a área de transferência.",
-  "colorExplorerCopyFailure": "Não foi possível copiar {cssVar}. O acesso à área de transferência está indisponível."
+  "colorExplorerCopyFailure": "Não foi possível copiar {cssVar}. O acesso à área de transferência está indisponível.",
+  "colorExplorerValueUnavailable": "Indisponível"
 }

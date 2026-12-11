@@ -53,42 +53,84 @@ describe('ColorExplorerTab', () => {
     }
   });
 
-  it('reads resolved CSS custom properties via window.getComputedStyle and falls back when empty', () => {
+  it('reads resolved CSS custom properties via window.getComputedStyle across all three themes', () => {
+    const computedByTheme: Record<string, Record<string, string>> = {
+      'modern-ledger': {
+        '--sp-accent-primary': ' #1e3a8a ',
+        '--sp-surface-canvas': ' #f8fafc ',
+      },
+      'classic-compat': {
+        '--sp-accent-primary': ' #1e3a5f ',
+        '--sp-surface-canvas': ' #f5f3ee ',
+      },
+      'merchant-checkout': {
+        '--sp-accent-primary': ' #064e3b ',
+        '--sp-surface-canvas': ' #f4f7f6 ',
+      },
+    };
+
     const computedSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
-      const theme = element.getAttribute('data-spinnaker-theme');
+      const theme = element.getAttribute('data-spinnaker-theme') ?? 'modern-ledger';
       return {
-        getPropertyValue: (prop: string) => {
-          if (prop === '--sp-accent-primary') {
-            if (theme === 'classic-compat') return ' #1e3a5f ';
-            if (theme === 'merchant-checkout') return ' #064e3b ';
-            return ' #1e3a8a ';
-          }
-          return '';
-        },
+        getPropertyValue: (prop: string) => computedByTheme[theme]?.[prop] ?? '',
       } as CSSStyleDeclaration;
     });
 
     renderExplorer();
-
     expect(computedSpy).toHaveBeenCalled();
+
     expect(screen.getByTestId('token-value-accent.primary').textContent).toBe('#1e3a8a');
+    expect(screen.getByTestId('token-value-surface.canvas').textContent).toBe('#f8fafc');
     expect(
       screen
         .getByTestId('token-value-accent.primary')
         .closest('td')
         ?.getAttribute('data-value-source'),
     ).toBe('computed');
-    // Unmocked variables in jsdom cleanly fall back to exported palette value
-    expect(
-      screen
-        .getByTestId('token-value-surface.canvas')
-        .closest('td')
-        ?.getAttribute('data-value-source'),
-    ).toBe('fallback');
-    expect(screen.getByTestId('token-value-surface.canvas').textContent).toBe('#f8fafc');
 
     fireEvent.click(screen.getByRole('button', { name: 'classic-compat' }));
     expect(screen.getByTestId('token-value-accent.primary').textContent).toBe('#1e3a5f');
+    expect(screen.getByTestId('token-value-surface.canvas').textContent).toBe('#f5f3ee');
+    expect(
+      screen
+        .getByTestId('token-value-accent.primary')
+        .closest('td')
+        ?.getAttribute('data-value-source'),
+    ).toBe('computed');
+
+    fireEvent.click(screen.getByRole('button', { name: 'merchant-checkout' }));
+    expect(screen.getByTestId('token-value-accent.primary').textContent).toBe('#064e3b');
+    expect(screen.getByTestId('token-value-surface.canvas').textContent).toBe('#f4f7f6');
+    expect(
+      screen
+        .getByTestId('token-value-accent.primary')
+        .closest('td')
+        ?.getAttribute('data-value-source'),
+    ).toBe('computed');
+  });
+
+  it('surfaces unavailable state visibly without substituting JS token hex values when CSS computation is empty', () => {
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () =>
+        ({
+          getPropertyValue: (prop: string) => (prop === '--sp-accent-primary' ? '#1e3a8a' : ''),
+        }) as CSSStyleDeclaration,
+    );
+
+    renderExplorer();
+
+    expect(
+      screen
+        .getByTestId('token-value-accent.primary')
+        .closest('td')
+        ?.getAttribute('data-value-source'),
+    ).toBe('computed');
+    expect(screen.getByTestId('token-value-accent.primary').textContent).toBe('#1e3a8a');
+
+    const canvasCell = screen.getByTestId('token-value-surface.canvas').closest('td');
+    expect(canvasCell?.getAttribute('data-value-source')).toBe('unavailable');
+    expect(screen.getByTestId('token-value-surface.canvas').textContent).toBe('Unavailable');
+    expect(screen.getByTestId('token-value-surface.canvas').textContent).not.toContain('#f8fafc');
   });
 
   it('copies CSS variable name via clipboard API and announces accessible success feedback', async () => {
@@ -110,7 +152,7 @@ describe('ColorExplorerTab', () => {
     });
   });
 
-  it('announces accessible failure feedback and does not report success when clipboard fails', async () => {
+  it('announces accessible failure feedback when clipboard rejects or is unavailable', async () => {
     const writeText = vi.fn().mockRejectedValue(new Error('Permission denied'));
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -128,9 +170,23 @@ describe('ColorExplorerTab', () => {
       );
       expect(status.textContent).not.toContain('Copied');
     });
+
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy --sp-text-primary' }));
+
+    await waitFor(() => {
+      const status = screen.getByTestId('color-explorer-copy-status');
+      expect(status.textContent).toContain(
+        'Could not copy --sp-text-primary. Clipboard access is unavailable.',
+      );
+    });
   });
 
-  it('localizes UI labels in pt-BR and es while keeping technical identifiers untranslated', async () => {
+  it('localizes UI labels and unavailable indicators in pt-BR and es while keeping technical identifiers untranslated', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -146,6 +202,7 @@ describe('ColorExplorerTab', () => {
     expect(screen.getByTestId('token-row-accent.primary').textContent).toContain(
       '--sp-accent-primary',
     );
+    expect(screen.getByTestId('token-value-accent.primary').textContent).toBe('Indisponível');
 
     fireEvent.click(screen.getByRole('button', { name: 'Copiar --sp-accent-primary' }));
     await waitFor(() => {
@@ -156,5 +213,9 @@ describe('ColorExplorerTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'ES Español' }));
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Explorador de Colores');
+    expect(screen.getByTestId('token-value-accent.primary').textContent).toBe('No disponible');
+    expect(screen.getByTestId('color-explorer-copy-status').textContent).toContain(
+      '--sp-accent-primary copiado al portapapeles.',
+    );
   });
 });
