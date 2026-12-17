@@ -47,6 +47,7 @@ export function ColorExplorerTab() {
   const [computedState, setComputedState] = useState<ComputedColorState | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedbackState | null>(null);
   const scopeRef = useRef<HTMLElement | null>(null);
+  const pendingFocusTokenRef = useRef<SemanticColorToken | null>(null);
 
   useIsomorphicLayoutEffect(() => {
     const node = scopeRef.current;
@@ -62,6 +63,28 @@ export function ColorExplorerTab() {
     }
     setComputedState({ theme: selectedTheme, values });
   }, [selectedTheme]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (selectedToken !== null) {
+      pendingFocusTokenRef.current = null;
+      return;
+    }
+    const tokenToFocus = pendingFocusTokenRef.current;
+    if (!tokenToFocus) return;
+    pendingFocusTokenRef.current = null;
+    const target = scopeRef.current?.querySelector<HTMLButtonElement>(
+      `[data-testid="token-row-${tokenToFocus}"] button[aria-pressed]`,
+    );
+    if (target?.isConnected) {
+      target.focus();
+    }
+  }, [selectedToken]);
+
+  const handleClearSelection = () => {
+    if (!selectedToken) return;
+    pendingFocusTokenRef.current = selectedToken;
+    setSelectedToken(null);
+  };
 
   const handleCopy = async (cssVar: string) => {
     try {
@@ -311,7 +334,7 @@ export function ColorExplorerTab() {
                           {t('colorExplorerRelationHeading', { token: selectedToken })}
                         </Text>
                       </Inline>
-                      <Button variant="secondary" onClick={() => setSelectedToken(null)}>
+                      <Button variant="secondary" onClick={handleClearSelection}>
                         {t('colorExplorerClearSelection')}
                       </Button>
                     </Inline>

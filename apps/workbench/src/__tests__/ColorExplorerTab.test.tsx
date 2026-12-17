@@ -151,16 +151,47 @@ describe('ColorExplorerTab', () => {
     expect(relation.textContent).toContain('text.inverse');
 
     // Select text.accent in merchant-checkout -> shares #064e3b with 4 peers (including text.success)
-    fireEvent.click(screen.getByRole('button', { name: 'text.accent' }));
+    const textAccentBtn = screen.getByRole('button', { name: 'text.accent' });
+    fireEvent.click(textAccentBtn);
     expect(screen.getAllByTestId('relationship-peer')).toHaveLength(4);
     expect(screen.getByTestId('color-explorer-relationship').textContent).toContain('text.success');
 
-    // Clear selection
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    // Clear selection restores keyboard focus to the initiating token button
+    const clearBtn = screen.getByRole('button', { name: 'Clear selection' });
+    clearBtn.focus();
+    fireEvent.click(clearBtn);
     expect(screen.queryByTestId('color-explorer-relationship')).toBeNull();
-    expect(screen.getByRole('button', { name: 'text.accent' }).getAttribute('aria-pressed')).toBe(
-      'false',
+    expect(textAccentBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(textAccentBtn).toHaveFocus();
+
+    // Toggle-deselect still clears selection without breaking normal selection
+    fireEvent.click(textAccentBtn);
+    expect(screen.getByTestId('color-explorer-relationship')).toBeInTheDocument();
+    expect(textAccentBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(textAccentBtn);
+    expect(screen.queryByTestId('color-explorer-relationship')).toBeNull();
+    expect(textAccentBtn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('restores focus to the initiating token button even after switching themes before clearing', () => {
+    mockComputedStylesFromPalettes();
+    renderExplorer();
+
+    const surfacePrimaryBtn = screen.getByRole('button', { name: 'surface.primary' });
+    fireEvent.click(surfacePrimaryBtn);
+    expect(screen.getByTestId('color-explorer-relationship')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'classic-compat' }));
+    expect(screen.getByTestId('color-explorer-relationship').textContent).toContain(
+      'No other tokens share this computed color in classic-compat.',
     );
+
+    const clearBtn = screen.getByRole('button', { name: 'Clear selection' });
+    clearBtn.focus();
+    fireEvent.click(clearBtn);
+    expect(screen.queryByTestId('color-explorer-relationship')).toBeNull();
+    expect(surfacePrimaryBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(surfacePrimaryBtn).toHaveFocus();
   });
 
   it('surfaces unavailable state for values, shared groups, and relationships when CSS computation is empty', () => {

@@ -178,14 +178,25 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
       'true',
     );
 
+    const textAccentBtn = page.getByRole('button', { name: 'text.accent', exact: true });
     await page.getByRole('button', { name: 'merchant-checkout' }).click();
-    await page.getByRole('button', { name: 'text.accent', exact: true }).click();
+    await textAccentBtn.click();
     await expect(page.getByTestId('relationship-peer')).toHaveCount(4);
     await expect(relationPanel).toContainText('text.success');
     await assertWcagAaaClean(page, 'Tab 1 Color Explorer relationship selected (Desktop)');
 
     await page.getByRole('button', { name: 'Clear selection' }).click();
     await expect(relationPanel).toBeHidden();
+    await expect(textAccentBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(textAccentBtn).toBeFocused();
+
+    // Toggle-deselect still works cleanly
+    await textAccentBtn.click();
+    await expect(relationPanel).toBeVisible();
+    await textAccentBtn.click();
+    await expect(relationPanel).toBeHidden();
+    await expect(textAccentBtn).toHaveAttribute('aria-pressed', 'false');
+
     await page.getByRole('button', { name: 'modern-ledger' }).click();
 
     expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(
