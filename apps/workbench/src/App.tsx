@@ -3,12 +3,13 @@ import { Badge, Box, Inline, Stack, Text } from '@spinnaker/ui';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { I18nProvider, type SupportedLocale, useI18n } from './i18n/I18nContext.js';
 import { BenchmarksLinterTab } from './tabs/BenchmarksLinterTab.js';
+import { ColorExplorerTab } from './tabs/ColorExplorerTab.js';
 import { CommentAnchoringTab } from './tabs/CommentAnchoringTab.js';
 import { McpSkillExplorerTab } from './tabs/McpSkillExplorerTab.js';
 import { SteeringSandboxTab } from './tabs/SteeringSandboxTab.js';
 import { SubtreeMigratorTab } from './tabs/SubtreeMigratorTab.js';
 
-type TabId = 'steering' | 'subtree' | 'anchoring' | 'mcp' | 'benchmarks';
+type TabId = 'colors' | 'steering' | 'subtree' | 'anchoring' | 'mcp' | 'benchmarks';
 
 const LOCALES: readonly { code: SupportedLocale; label: string; ariaLabel: string }[] = [
   { code: 'en', label: 'EN', ariaLabel: 'EN English' },
@@ -18,10 +19,11 @@ const LOCALES: readonly { code: SupportedLocale; label: string; ariaLabel: strin
 
 function WorkbenchShell() {
   const { locale, setLocale, t } = useI18n();
-  const [activeTab, setActiveTab] = useState<TabId>('steering');
+  const [activeTab, setActiveTab] = useState<TabId>('colors');
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const tabs: ReadonlyArray<{ id: TabId; title: string }> = [
+    { id: 'colors', title: t('tabColorsTitle') },
     { id: 'steering', title: t('tab1Title') },
     { id: 'subtree', title: t('tab2Title') },
     { id: 'anchoring', title: t('tab3Title') },
@@ -51,7 +53,7 @@ function WorkbenchShell() {
   };
 
   return (
-    <SpinnakerThemeProvider mode="root" theme="modern-ledger">
+    <SpinnakerThemeProvider mode="root" theme="modern-ledger" data-testid="workbench-root-theme">
       <div className="wb-shell">
         <header className="wb-header">
           <Inline alignX="between" alignY="center" gap="space.300">
@@ -119,6 +121,7 @@ function WorkbenchShell() {
             role="tabpanel"
             aria-labelledby={`tab-${activeTab}`}
           >
+            {activeTab === 'colors' ? <ColorExplorerTab /> : null}
             {activeTab === 'steering' ? <SteeringSandboxTab /> : null}
             {activeTab === 'subtree' ? <SubtreeMigratorTab /> : null}
             {activeTab === 'anchoring' ? <CommentAnchoringTab /> : null}
