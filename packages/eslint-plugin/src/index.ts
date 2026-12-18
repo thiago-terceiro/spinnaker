@@ -1,8 +1,10 @@
 import type { ESLint, Linter } from 'eslint';
 import {
+  type FixSafety,
   type HardSteerRuleId,
   type SnippetVerificationResult,
   type VerificationDiagnostic,
+  type VerifyUiSnippetOptions,
   verifyUiSnippet,
 } from './core/astVerifier.js';
 import { noBareFinancialNumberRule } from './rules/no-bare-financial-number.js';
@@ -35,9 +37,11 @@ export const recommendedConfig: Linter.Config = {
 };
 
 export {
+  type FixSafety,
   type HardSteerRuleId,
   type SnippetVerificationResult,
   type VerificationDiagnostic,
+  type VerifyUiSnippetOptions,
   verifyUiSnippet,
 };
 export default spinnakerPlugin;

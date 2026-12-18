@@ -93,11 +93,12 @@ export const SPINNAKER_MCP_TOOL_MANIFEST = [
   {
     name: 'spinnaker_verify_ui_snippet' as const,
     description:
-      'Runs @spinnaker/eslint-plugin AST hard-steer verifier against JSX and returns errors + autofixed TSX.',
+      'Runs @spinnaker/eslint-plugin AST hard-steer verifier against JSX and returns diagnostics with fixSafety metadata plus safe and full autofixed TSX.',
     inputSchema: {
       type: 'object',
       properties: {
         jsxCode: { type: 'string' },
+        filePath: { type: 'string' },
       },
       required: ['jsxCode'],
     },
