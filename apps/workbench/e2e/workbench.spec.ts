@@ -73,6 +73,11 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
     );
     expect(await explorerScope.evaluate((el) => el.querySelectorAll('[style]').length)).toBe(0);
 
+    const copyStatus = page.getByTestId('color-explorer-copy-status');
+    await expect(copyStatus).toHaveText('');
+    const emptyCopyBox = await copyStatus.boundingBox();
+    expect(emptyCopyBox?.height).toBe(0);
+
     const themeExpectations = [
       {
         theme: 'modern-ledger',
@@ -80,6 +85,7 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
         accentRgb: 'rgb(30, 58, 138)',
         canvasHex: '#f8fafc',
         canvasRgb: 'rgb(248, 250, 252)',
+        sharedGroupCount: 4,
       },
       {
         theme: 'classic-compat',
@@ -87,6 +93,7 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
         accentRgb: 'rgb(30, 58, 95)',
         canvasHex: '#f5f3ee',
         canvasRgb: 'rgb(245, 243, 238)',
+        sharedGroupCount: 3,
       },
       {
         theme: 'merchant-checkout',
@@ -94,6 +101,7 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
         accentRgb: 'rgb(6, 78, 59)',
         canvasHex: '#f4f7f6',
         canvasRgb: 'rgb(244, 247, 246)',
+        sharedGroupCount: 5,
       },
     ] as const;
 
@@ -110,6 +118,9 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
       await expect(explorerScope).toHaveAttribute('data-spinnaker-theme', expected.theme);
       await expect(page.locator('td[data-value-source="computed"]')).toHaveCount(24);
       await expect(page.locator('td[data-value-source="unavailable"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid^="shared-group-"]')).toHaveCount(
+        expected.sharedGroupCount,
+      );
 
       await expect(page.getByTestId('token-value-accent.primary')).toHaveText(expected.accentHex);
       await expect(page.getByTestId('token-value-surface.canvas')).toHaveText(expected.canvasHex);
@@ -150,14 +161,59 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
       }
     }
 
+    // Token relationship inspection across theme switches
+    await page.getByRole('button', { name: 'modern-ledger' }).click();
+    await page.getByRole('button', { name: 'surface.primary', exact: true }).click();
+    const relationPanel = page.getByTestId('color-explorer-relationship');
+    await expect(relationPanel).toBeVisible();
+    await expect(relationPanel).toContainText('text.inverse');
+    await expect(page.getByTestId('token-row-text.inverse')).toHaveAttribute('data-active', 'true');
+
+    await page.getByRole('button', { name: 'classic-compat' }).click();
+    await expect(relationPanel).toContainText(
+      'No other tokens share this computed color in classic-compat',
+    );
+    await expect(page.getByTestId('token-row-text.inverse')).not.toHaveAttribute(
+      'data-active',
+      'true',
+    );
+
+    const textAccentBtn = page.getByRole('button', { name: 'text.accent', exact: true });
+    await page.getByRole('button', { name: 'merchant-checkout' }).click();
+    await textAccentBtn.click();
+    await expect(page.getByTestId('relationship-peer')).toHaveCount(4);
+    await expect(relationPanel).toContainText('text.success');
+    await assertWcagAaaClean(page, 'Tab 1 Color Explorer relationship selected (Desktop)');
+
+    await page.getByRole('button', { name: 'Clear selection' }).click();
+    await expect(relationPanel).toBeHidden();
+    await expect(textAccentBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(textAccentBtn).toBeFocused();
+
+    // Toggle-deselect still works cleanly
+    await textAccentBtn.click();
+    await expect(relationPanel).toBeVisible();
+    await textAccentBtn.click();
+    await expect(relationPanel).toBeHidden();
+    await expect(textAccentBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await page.getByRole('button', { name: 'modern-ledger' }).click();
+
     expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(
       initialStyleTagCount,
     );
 
-    await page.getByRole('button', { name: 'Copy --sp-accent-primary', exact: true }).click();
-    await expect(page.getByTestId('color-explorer-copy-status')).toContainText(
-      '--sp-accent-primary',
-    );
+    const copyAccentBtn = page.getByRole('button', {
+      name: 'Copy --sp-accent-primary',
+      exact: true,
+    });
+    await copyAccentBtn.click();
+    await expect(copyStatus).toHaveText('Copied --sp-accent-primary to clipboard.');
+    const populatedCopyBox = await copyStatus.boundingBox();
+    expect(populatedCopyBox?.height).toBeGreaterThan(0);
+
+    await copyAccentBtn.click();
+    await expect(copyStatus).toHaveText('Copied --sp-accent-primary to clipboard (2×).');
     const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
     expect(clipboardText).toBe('--sp-accent-primary');
 
