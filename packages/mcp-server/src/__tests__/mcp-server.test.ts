@@ -47,14 +47,36 @@ describe('@spinnaker/mcp-server', () => {
 
     const verifyRes = await client.callTool<{
       passed: boolean;
+      filePath: string;
       autofixedCode: string;
-      diagnostics: Array<{ ruleId: string }>;
+      safeAutofixedCode: string;
+      safeFixCount: number;
+      reviewRequiredCount: number;
+      diagnostics: Array<{
+        id: string;
+        ruleId: string;
+        filePath: string;
+        fixable: boolean;
+        fixSafety: string;
+      }>;
     }>('spinnaker_verify_ui_snippet', {
       jsxCode: "<div style={{ color: '#635bff' }}>129.99</div>",
+      filePath: 'InvoiceRow.tsx',
     });
     expect(verifyRes.result?.structuredContent.passed).toBe(false);
+    expect(verifyRes.result?.structuredContent.filePath).toBe('InvoiceRow.tsx');
     expect(verifyRes.result?.structuredContent.autofixedCode).toContain('<Box');
     expect(verifyRes.result?.structuredContent.autofixedCode).toContain('currencyAmount(12999');
+    expect(verifyRes.result?.structuredContent.safeAutofixedCode).toBe(
+      "<Box style={{ color: '#635bff' }}>129.99</Box>",
+    );
+    expect(verifyRes.result?.structuredContent.safeAutofixedCode).not.toContain('EUR');
+    expect(verifyRes.result?.structuredContent.safeFixCount).toBe(1);
+    expect(verifyRes.result?.structuredContent.reviewRequiredCount).toBe(2);
+    expect(verifyRes.result?.structuredContent.diagnostics[0]).toMatchObject({
+      filePath: 'InvoiceRow.tsx',
+      fixable: true,
+    });
   });
 
   it('returns structured JSON-RPC errors on unknown components or empty inputs and instantiates McpServer', async () => {

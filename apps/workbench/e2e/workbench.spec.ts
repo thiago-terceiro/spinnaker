@@ -289,11 +289,37 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
     );
     await assertWcagAaaClean(page, 'Tab 5 (Desktop)');
 
-    // Tab 6: Benchmarks & AST Linter Sandbox
-    await page.getByRole('tab', { name: /6\. Benchmarks/i }).click();
-    await expect(page.getByText('3 Blocking Violation(s)')).toBeVisible();
-    await page.getByRole('button', { name: 'Apply Deterministic Autofix' }).click();
-    await expect(page.getByText('0 Violations · Passed')).toBeVisible();
+    // Tab 6: Component Analyzer (AST analysis + safe autofixes)
+    const tab6 = page.getByRole('tab', { name: /6\. Component Analyzer/i });
+    await tab6.click();
+    await expect(page.getByRole('heading', { name: 'Component Analyzer' })).toBeVisible();
+    await expect(tab6).toHaveCSS('background-color', 'rgb(30, 58, 138)');
+
+    await expect(page.getByText('5 Diagnostic(s)', { exact: true })).toBeVisible();
+    await expect(page.getByText('4 Safe autofix', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 Review required', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Before and after safe autofix line diff' }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Apply Safe Fixes' }).click();
+    await expect(page.getByText('1 Diagnostic(s)', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 Review required', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reset Component' }).click();
+    await expect(page.getByText('5 Diagnostic(s)', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: /Financial Formatting InvoiceRow\.tsx/ }).click();
+    await expect(page.getByText('3 Diagnostic(s)', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 Safe autofix', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apply Safe Fixes' })).toBeDisabled();
+
+    const compliantBtn = page.getByRole('button', {
+      name: /Compliant Component VerifiedPayoutCard\.tsx/,
+    });
+    await compliantBtn.click();
+    await expect(compliantBtn).toHaveCSS('background-color', 'rgb(30, 58, 138)');
+    await expect(page.getByText('0 Violations · Verified', { exact: true })).toBeVisible();
     await assertWcagAaaClean(page, 'Tab 6 (Desktop)');
 
     expect(consoleErrors).toEqual([]);

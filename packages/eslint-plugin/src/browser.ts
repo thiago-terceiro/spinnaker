@@ -1,7 +1,9 @@
 export {
+  type FixSafety,
   type HardSteerRuleId,
   type SnippetVerificationResult,
   type VerificationDiagnostic,
+  type VerifyUiSnippetOptions,
   verifyUiSnippet,
 } from './core/astVerifier.js';
 export {
