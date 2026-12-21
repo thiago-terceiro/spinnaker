@@ -74,6 +74,8 @@
   "analyzerApplySafeAction": "Apply Safe Fixes",
   "analyzerResetAction": "Reset Component",
   "analyzerStaleBadge": "Source edited — run analysis to refresh",
+  "analyzerEmptyBadge": "Empty input",
+  "analyzerEmptyPrompt": "Enter or paste TSX source code to run AST analysis.",
   "analyzerPassedBadge": "0 Violations · Verified",
   "analyzerDiagnosticsCountBadge": "{count} Diagnostic(s)",
   "analyzerSafeCountBadge": "{count} Safe autofix",

@@ -55,6 +55,31 @@ const RAW_DOM_TAGS = new Set(['div', 'span', 'button']);
 const MONETARY_PROP_NAMES = new Set(['amount', 'value', 'price', 'fee', 'total', 'balance', 'tax']);
 const RATE_PROP_NAMES = new Set(['delta', 'rate', 'bps']);
 
+const LAYOUT_TOKEN_PROPS = [
+  'padding',
+  'paddingX',
+  'paddingY',
+  'backgroundColor',
+  'keyline',
+  'radius',
+  'elevation',
+  'width',
+] as const;
+
+// Derived directly from public @spinnaker/ui primitive prop types (Box, Stack, Inline, Text, Button).
+const PRIMITIVE_SUPPORTED_TOKEN_PROPS: Readonly<Record<string, ReadonlySet<string>>> = {
+  Box: new Set(LAYOUT_TOKEN_PROPS),
+  Stack: new Set([...LAYOUT_TOKEN_PROPS, 'gap']),
+  Inline: new Set([...LAYOUT_TOKEN_PROPS, 'gap']),
+  Text: new Set(['color']),
+  Button: new Set(),
+};
+
+function supportsTokenProp(targetComponent: string | null, propName: string): boolean {
+  if (!targetComponent) return false;
+  return PRIMITIVE_SUPPORTED_TOKEN_PROPS[targetComponent]?.has(propName) ?? false;
+}
+
 const HEX_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const RGB_COLOR_REGEX = /^rgba?\(/i;
 const PX_LITERAL_REGEX = /^\d+(?:\.\d+)?px$/i;
@@ -146,12 +171,40 @@ function applyEdits(source: string, edits: TextEdit[]): string {
   return output;
 }
 
-function normalizeEditedJsx(source: string, edits: TextEdit[]): string {
-  if (edits.length === 0) return source;
-  return applyEdits(source, edits)
-    .replace(/(?<=[^\s])[ \t]+(?=>)/g, '')
-    .replace(/(?<=[^\s])[ \t]{2,}(?=\/>)/g, ' ')
-    .replace(/(?<=[^\s])[ \t]{2,}/g, ' ');
+function createAttributeRemovalEdit(source: string, start: number, end: number): TextEdit {
+  let cursor = start;
+  while (cursor > 0 && (source[cursor - 1] === ' ' || source[cursor - 1] === '\t')) {
+    cursor--;
+  }
+  if (cursor > 0 && source[cursor - 1] !== '\n' && source[cursor - 1] !== '\r') {
+    return { start: cursor, end, replacement: '' };
+  }
+
+  let after = end;
+  while (after < source.length && (source[after] === ' ' || source[after] === '\t')) {
+    after++;
+  }
+  if (source[after] === '\r' && source[after + 1] === '\n') {
+    return { start: cursor, end: after + 2, replacement: '' };
+  }
+  if (source[after] === '\n' || source[after] === '\r') {
+    return { start: cursor, end: after + 1, replacement: '' };
+  }
+  return { start, end: after, replacement: '' };
+}
+
+function resolveTargetTag(
+  tagName: string | null,
+  tailwindMapped: ReturnType<typeof mapTailwindClassList> | null,
+): string | null {
+  if (!tagName || !RAW_DOM_TAGS.has(tagName)) {
+    return tagName;
+  }
+  if (tagName === 'button') return 'Button';
+  if (tagName === 'span') return tailwindMapped?.isFlexRow ? 'Inline' : 'Text';
+  if (tailwindMapped?.isFlexCol) return 'Stack';
+  if (tailwindMapped?.isFlexRow) return 'Inline';
+  return 'Box';
 }
 
 function inspectAndCollectEdits(
@@ -187,6 +240,22 @@ function inspectAndCollectEdits(
     let styleBgToken: string | null = null;
     let tailwindMapped: ReturnType<typeof mapTailwindClassList> | null = null;
 
+    // Pre-scan className to resolve target @spinnaker/ui primitive before safety checks.
+    for (const attr of attributes) {
+      if (attr.type !== 'JSXAttribute') continue;
+      const attrNameNode = attr.name as AstNode;
+      if (attrNameNode.name !== 'className') continue;
+      const clsValue = getStringLiteralValue(attr.value as AstNode | undefined);
+      if (!clsValue) continue;
+      const tokens = clsValue.split(/\s+/).filter(Boolean);
+      if (tokens.some(isTailwindUtilityClass)) {
+        tailwindMapped = mapTailwindClassList(clsValue);
+      }
+      break;
+    }
+
+    const resolvedTagName = resolveTargetTag(tagName, tailwindMapped);
+
     // 1. Inspect attributes for hardcoded style values & bare financial numbers
     for (const attr of attributes) {
       if (attr.type !== 'JSXAttribute') continue;
@@ -199,38 +268,65 @@ function inspectAndCollectEdits(
         if (clsValue) {
           const tokens = clsValue.split(/\s+/).filter(Boolean);
           const tailwindHits = tokens.filter(isTailwindUtilityClass);
-          if (tailwindHits.length > 0) {
-            tailwindMapped = mapTailwindClassList(clsValue);
+          if (tailwindHits.length > 0 && tailwindMapped) {
             const suggestions: string[] = [];
-            if (tailwindMapped.padding) suggestions.push(`padding="${tailwindMapped.padding}"`);
-            if (tailwindMapped.paddingX) suggestions.push(`paddingX="${tailwindMapped.paddingX}"`);
-            if (tailwindMapped.paddingY) suggestions.push(`paddingY="${tailwindMapped.paddingY}"`);
-            if (tailwindMapped.gap) suggestions.push(`gap="${tailwindMapped.gap}"`);
+            const emittedPropNames: string[] = [];
+            if (tailwindMapped.padding) {
+              emittedPropNames.push('padding');
+              suggestions.push(`padding="${tailwindMapped.padding}"`);
+            }
+            if (tailwindMapped.paddingX) {
+              emittedPropNames.push('paddingX');
+              suggestions.push(`paddingX="${tailwindMapped.paddingX}"`);
+            }
+            if (tailwindMapped.paddingY) {
+              emittedPropNames.push('paddingY');
+              suggestions.push(`paddingY="${tailwindMapped.paddingY}"`);
+            }
+            if (tailwindMapped.gap) {
+              emittedPropNames.push('gap');
+              suggestions.push(`gap="${tailwindMapped.gap}"`);
+            }
             if (tailwindMapped.backgroundColor) {
+              emittedPropNames.push('backgroundColor');
               suggestions.push(`backgroundColor="${tailwindMapped.backgroundColor}"`);
             }
-            if (tailwindMapped.radius) suggestions.push(`radius="${tailwindMapped.radius}"`);
-            if (tailwindMapped.keyline) suggestions.push(`keyline="${tailwindMapped.keyline}"`);
+            if (tailwindMapped.radius) {
+              emittedPropNames.push('radius');
+              suggestions.push(`radius="${tailwindMapped.radius}"`);
+            }
+            if (tailwindMapped.keyline) {
+              emittedPropNames.push('keyline');
+              suggestions.push(`keyline="${tailwindMapped.keyline}"`);
+            }
 
             const hasArbitraryTailwindHex = tokens.some(
               (tok) => tok.startsWith('bg-[#') || tok.startsWith('text-[#'),
+            );
+            const unsupportedProps = emittedPropNames.filter(
+              (propName) => !supportsTokenProp(resolvedTagName, propName),
             );
             const hasSafeTailwind =
               tailwindMapped.unrecognizedClasses.length === 0 &&
               !hasArbitraryTailwindHex &&
               !tailwindMapped.textColor &&
-              suggestions.length > 0;
+              emittedPropNames.length > 0 &&
+              unsupportedProps.length === 0;
 
             if (suggestions.length === 0) suggestions.push('padding="space.200"');
 
             const fixSafety: FixSafety = hasSafeTailwind ? 'safe' : 'review-required';
+            const suggestionText = hasSafeTailwind
+              ? `Replace with semantic @spinnaker/tokens props: ${suggestions.join(' ')}`
+              : unsupportedProps.length > 0
+                ? `Target <${resolvedTagName ?? 'element'}> does not support ${unsupportedProps.join(', ')}; review layout wrapper manually (${suggestions.join(' ')}).`
+                : `Review replacement manually before dropping unmapped/approximate classes (${suggestions.join(' ')}).`;
+
             pendingDiagnostics.push({
               ruleId: 'spinnaker/no-hardcoded-style-values',
               severity: 'error',
               message: `Disallowed Tailwind utility classes "${tailwindHits.join(' ')}" in className.`,
-              suggestion: hasSafeTailwind
-                ? `Replace with semantic @spinnaker/tokens props: ${suggestions.join(' ')}`
-                : `Review replacement manually before dropping unmapped/approximate classes (${suggestions.join(' ')}).`,
+              suggestion: suggestionText,
               line: attrLoc.line,
               column: attrLoc.column + 1,
               fixable: true,
@@ -298,6 +394,8 @@ function inspectAndCollectEdits(
                   : 'text';
               const suggestion = suggestColorTokenForCss(strVal, roleHint);
               const isExactColor = suggestion.hex.toLowerCase() === strVal.trim().toLowerCase();
+              let unsupportedTargetNote: string | null = null;
+
               if (!isExactColor) {
                 hasApproximateValue = true;
               }
@@ -306,14 +404,19 @@ function inspectAndCollectEdits(
                 if (tagName === 'Text') {
                   elementStyleColor = suggestion.token;
                   replacements.push(`color="${suggestion.token}"`);
-                } else if (tagName === 'span') {
+                } else if (tagName === 'span' && resolvedTagName === 'Text') {
                   elementStyleColor = suggestion.token;
                 } else {
                   hasUnmappedProp = true;
+                  unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support color; wrap text in <Text color="${suggestion.token}">.`;
                 }
               } else if (roleHint === 'surface') {
                 styleBgToken = suggestion.token;
                 replacements.push(`backgroundColor="${suggestion.token}"`);
+                if (!supportsTokenProp(resolvedTagName, 'backgroundColor')) {
+                  hasUnmappedProp = true;
+                  unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support backgroundColor; move surface styling to a layout container.`;
+                }
               } else {
                 hasUnmappedProp = true;
               }
@@ -321,9 +424,11 @@ function inspectAndCollectEdits(
                 ruleId: 'spinnaker/no-hardcoded-style-values',
                 severity: 'error',
                 message: `Hardcoded color "${strVal}" in inline style.${keyName}.`,
-                suggestion: isExactColor
-                  ? `Use semantic token "${suggestion.token}" (${suggestion.hex}) from @spinnaker/tokens.`
-                  : `Nearest semantic token is "${suggestion.token}" (${suggestion.hex}); verify visual intent before replacing "${strVal}".`,
+                suggestion: unsupportedTargetNote
+                  ? unsupportedTargetNote
+                  : isExactColor
+                    ? `Use semantic token "${suggestion.token}" (${suggestion.hex}) from @spinnaker/tokens.`
+                    : `Nearest semantic token is "${suggestion.token}" (${suggestion.hex}); verify visual intent before replacing "${strVal}".`,
                 line: prop.loc?.start.line ?? attrLoc.line,
                 column: (prop.loc?.start.column ?? attrLoc.column) + 1,
                 fixable: true,
@@ -344,14 +449,24 @@ function inspectAndCollectEdits(
                     : Number.NaN;
               const isExactSpacing =
                 Number.isFinite(numericPx) && SPACING_TOKENS[token] === `${numericPx}px`;
+              let unsupportedTargetNote: string | null = null;
+
               if (!isExactSpacing) {
                 hasApproximateValue = true;
               }
               if (keyName === 'padding') {
                 stylePaddingToken = token;
                 replacements.push(`padding="${token}"`);
+                if (!supportsTokenProp(resolvedTagName, 'padding')) {
+                  hasUnmappedProp = true;
+                  unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support padding; move spacing to a layout container.`;
+                }
               } else if (keyName === 'gap') {
                 replacements.push(`gap="${token}"`);
+                if (!supportsTokenProp(resolvedTagName, 'gap')) {
+                  hasUnmappedProp = true;
+                  unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support gap; use <Stack> or <Inline> instead.`;
+                }
               } else {
                 hasUnmappedProp = true;
               }
@@ -359,7 +474,9 @@ function inspectAndCollectEdits(
                 ruleId: 'spinnaker/no-hardcoded-style-values',
                 severity: 'error',
                 message: `Hardcoded pixel metric "${String(rawInput)}" in inline style.${keyName}.`,
-                suggestion: `Use spacing token "${token}" from @spinnaker/tokens.`,
+                suggestion: unsupportedTargetNote
+                  ? unsupportedTargetNote
+                  : `Use spacing token "${token}" from @spinnaker/tokens.`,
                 line: prop.loc?.start.line ?? attrLoc.line,
                 column: (prop.loc?.start.column ?? attrLoc.column) + 1,
                 fixable: true,
@@ -371,11 +488,11 @@ function inspectAndCollectEdits(
           }
 
           const hasMappedReplacement =
-            replacements.length > 0 || (elementStyleColor !== null && tagName === 'span');
+            replacements.length > 0 || (elementStyleColor !== null && resolvedTagName === 'Text');
           const isSafeStyleAttribute =
             hasViolation && !hasUnmappedProp && !hasApproximateValue && hasMappedReplacement;
 
-          if (isSafeStyleAttribute && elementStyleColor) {
+          if (isSafeStyleAttribute && elementStyleColor && resolvedTagName === 'Text') {
             safeStyleColorToken = elementStyleColor;
           }
 
@@ -391,17 +508,19 @@ function inspectAndCollectEdits(
             if (!stylePaddingToken && tagName === 'div' && allReplacements.length === 0) {
               allReplacements.push('padding="space.200"');
             }
-            allEdits.push({
-              start: attr.start,
-              end: attr.end,
-              replacement: allReplacements.join(' '),
-            });
+            const allReplacementText = allReplacements.join(' ');
+            allEdits.push(
+              allReplacementText === ''
+                ? createAttributeRemovalEdit(code, attr.start, attr.end)
+                : { start: attr.start, end: attr.end, replacement: allReplacementText },
+            );
             if (isSafeStyleAttribute) {
-              safeEdits.push({
-                start: attr.start,
-                end: attr.end,
-                replacement: replacements.join(' '),
-              });
+              const safeReplacementText = replacements.join(' ');
+              safeEdits.push(
+                safeReplacementText === ''
+                  ? createAttributeRemovalEdit(code, attr.start, attr.end)
+                  : { start: attr.start, end: attr.end, replacement: safeReplacementText },
+              );
             }
           }
         }
@@ -485,19 +604,8 @@ function inspectAndCollectEdits(
     }
 
     // 3. Raw DOM primitive check (<div>, <span>, <button>)
-    if (tagName && RAW_DOM_TAGS.has(tagName)) {
-      const targetTag =
-        tagName === 'button'
-          ? 'Button'
-          : tagName === 'span'
-            ? tailwindMapped?.isFlexRow
-              ? 'Inline'
-              : 'Text'
-            : tailwindMapped?.isFlexCol
-              ? 'Stack'
-              : tailwindMapped?.isFlexRow
-                ? 'Inline'
-                : 'Box';
+    if (tagName && RAW_DOM_TAGS.has(tagName) && resolvedTagName) {
+      const targetTag = resolvedTagName;
 
       pendingDiagnostics.push({
         ruleId: 'spinnaker/no-raw-dom-primitives',
@@ -575,8 +683,10 @@ export function verifyUiSnippet(
 
   try {
     const firstPass = inspectAndCollectEdits(code, filePath);
-    const autofixedCode = normalizeEditedJsx(code, firstPass.allEdits);
-    const safeAutofixedCode = normalizeEditedJsx(code, firstPass.safeEdits);
+    const autofixedCode =
+      firstPass.allEdits.length > 0 ? applyEdits(code, firstPass.allEdits) : code;
+    const safeAutofixedCode =
+      firstPass.safeEdits.length > 0 ? applyEdits(code, firstPass.safeEdits) : code;
     const safeFixCount = firstPass.diagnostics.filter(
       (diag) => diag.fixable && diag.fixSafety === 'safe',
     ).length;

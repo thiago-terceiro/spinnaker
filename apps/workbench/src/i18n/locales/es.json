@@ -74,6 +74,8 @@
   "analyzerApplySafeAction": "Aplicar Correcciones Seguras",
   "analyzerResetAction": "Restaurar Componente",
   "analyzerStaleBadge": "Código editado — ejecute el análisis para actualizar",
+  "analyzerEmptyBadge": "Entrada vacía",
+  "analyzerEmptyPrompt": "Escriba o pegue código fuente TSX para ejecutar el análisis AST.",
   "analyzerPassedBadge": "0 Infracciones · Verificado",
   "analyzerDiagnosticsCountBadge": "{count} Diagnóstico(s)",
   "analyzerSafeCountBadge": "{count} Corrección segura",

@@ -223,4 +223,137 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
     expect(second.passed).toBe(true);
     expect(second.diagnostics).toHaveLength(0);
   });
+
+  it('preserves unrelated operators, strings, comments, and TypeScript expressions byte-for-byte during safe autofixes', () => {
+    const snippet = [
+      'export function GuardedSummary({ count, a, b }: { count: number; a: number; b: number }) {',
+      '  // keep   multiple   spaces in line comment',
+      '  /* keep   aligned   spaces in block comment */',
+      '  const isPositive = count > 0;',
+      '  const meetsMin = a >= b;',
+      '  const statusLabel = isPositive && meetsMin ? "Ready  now" : "Hold  batch";',
+      '  return (',
+      '    <div className="p-4 bg-white">',
+      "      <span style={{ color: '#0f172a' }}>{statusLabel}</span>",
+      '    </div>',
+      '  );',
+      '}',
+    ].join('\n');
+
+    const result = verifyUiSnippet(snippet, { filePath: 'GuardedSummary.tsx' });
+    expect(result.reviewRequiredCount).toBe(0);
+    expect(result.safeAutofixedCode).toBe(
+      [
+        'export function GuardedSummary({ count, a, b }: { count: number; a: number; b: number }) {',
+        '  // keep   multiple   spaces in line comment',
+        '  /* keep   aligned   spaces in block comment */',
+        '  const isPositive = count > 0;',
+        '  const meetsMin = a >= b;',
+        '  const statusLabel = isPositive && meetsMin ? "Ready  now" : "Hold  batch";',
+        '  return (',
+        '    <Box padding="space.400" backgroundColor="surface.primary">',
+        '      <Text as="span" color="text.primary">{statusLabel}</Text>',
+        '    </Box>',
+        '  );',
+        '}',
+      ].join('\n'),
+    );
+  });
+
+  it('validates emitted props against the resolved @spinnaker/ui primitive before marking edits safe', () => {
+    // 1. <button className="p-4 bg-white"> -> Button (no layout token props supported)
+    const buttonRes = verifyUiSnippet('<button className="p-4 bg-white">Approve</button>');
+    expect(
+      buttonRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
+    ).toMatchObject({
+      fixSafety: 'safe',
+      suggestion: expect.stringContaining('<Button>'),
+    });
+    expect(
+      buttonRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-hardcoded-style-values'),
+    ).toMatchObject({
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('<Button> does not support padding, backgroundColor'),
+    });
+    expect(buttonRes.safeAutofixedCode).toBe('<Button className="p-4 bg-white">Approve</Button>');
+
+    // 2. <span className="p-4"> -> Text (no padding prop supported)
+    const spanPadRes = verifyUiSnippet('<span className="p-4">Note</span>');
+    expect(
+      spanPadRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
+    ).toMatchObject({
+      fixSafety: 'safe',
+      suggestion: expect.stringContaining('<Text>'),
+    });
+    expect(
+      spanPadRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-hardcoded-style-values'),
+    ).toMatchObject({
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('<Text> does not support padding'),
+    });
+    expect(spanPadRes.safeAutofixedCode).toBe('<Text as="span" className="p-4">Note</Text>');
+
+    // 3. <div style={{ gap: '16px' }}> -> Box (no gap prop supported)
+    const divGapRes = verifyUiSnippet("<div style={{ gap: '16px' }}>Items</div>");
+    expect(
+      divGapRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
+    ).toMatchObject({
+      fixSafety: 'safe',
+      suggestion: expect.stringContaining('<Box>'),
+    });
+    expect(
+      divGapRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-hardcoded-style-values'),
+    ).toMatchObject({
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('<Box> does not support gap'),
+    });
+    expect(divGapRes.safeAutofixedCode).toBe("<Box style={{ gap: '16px' }}>Items</Box>");
+
+    // 4. <span className="flex" style={{ color: '#0f172a' }}> -> Inline (must NOT silently drop color)
+    const spanFlexColorRes = verifyUiSnippet(
+      '<span className="flex" style={{ color: \'#0f172a\' }}>Label</span>',
+    );
+    expect(
+      spanFlexColorRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
+    ).toMatchObject({
+      fixSafety: 'safe',
+      suggestion: expect.stringContaining('<Inline>'),
+    });
+    const styleDiags = spanFlexColorRes.diagnostics.filter(
+      (d) => d.ruleId === 'spinnaker/no-hardcoded-style-values',
+    );
+    expect(styleDiags).toHaveLength(2);
+    expect(styleDiags.every((d) => d.fixSafety === 'review-required')).toBe(true);
+    expect(styleDiags.some((d) => d.suggestion.includes('<Inline> does not support color'))).toBe(
+      true,
+    );
+    expect(spanFlexColorRes.safeAutofixedCode).toBe(
+      '<Inline className="flex" style={{ color: \'#0f172a\' }}>Label</Inline>',
+    );
+
+    // Positive controls: genuinely safe primitive/prop combinations remain safe.
+    const stackRes = verifyUiSnippet(
+      '<div className="flex flex-col gap-3 p-4 bg-white rounded-lg border">Card</div>',
+    );
+    expect(stackRes.reviewRequiredCount).toBe(0);
+    expect(stackRes.safeAutofixedCode).toBe(
+      '<Stack padding="space.400" gap="space.300" backgroundColor="surface.primary" radius="radius.lg" keyline="default">Card</Stack>',
+    );
+
+    const stackInlineStyleRes = verifyUiSnippet(
+      "<Stack style={{ gap: '16px', padding: '12px' }}>Body</Stack>",
+    );
+    expect(stackInlineStyleRes.reviewRequiredCount).toBe(0);
+    expect(stackInlineStyleRes.safeAutofixedCode).toBe(
+      '<Stack gap="space.400" padding="space.300">Body</Stack>',
+    );
+
+    const inlineGapRes = verifyUiSnippet("<Inline style={{ gap: '8px' }}>Row</Inline>");
+    expect(inlineGapRes.reviewRequiredCount).toBe(0);
+    expect(inlineGapRes.safeAutofixedCode).toBe('<Inline gap="space.200">Row</Inline>');
+
+    const spanColorRes = verifyUiSnippet("<span style={{ color: '#0f172a' }}>Text</span>");
+    expect(spanColorRes.reviewRequiredCount).toBe(0);
+    expect(spanColorRes.safeAutofixedCode).toBe('<Text as="span" color="text.primary">Text</Text>');
+  });
 });

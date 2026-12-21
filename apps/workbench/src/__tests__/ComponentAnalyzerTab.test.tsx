@@ -32,6 +32,7 @@ function extractPlaceholders(value: string): string[] {
 
 describe('ComponentAnalyzerTab', () => {
   afterEach(() => {
+    window.localStorage.clear();
     cleanup();
   });
 
@@ -162,5 +163,34 @@ describe('ComponentAnalyzerTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Switch to PT-BR' }));
     expect(screen.getByRole('heading', { name: 'Analisador de Componentes' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Executar Análise' })).toBeTruthy();
+  });
+
+  it('handles empty and whitespace-only input explicitly without reporting verified compliance', () => {
+    renderAnalyzer();
+
+    const textarea = screen.getByRole('textbox', {
+      name: /TSX component source/,
+    }) as HTMLTextAreaElement;
+
+    for (const emptyValue of ['', '   \n\t  ']) {
+      fireEvent.change(textarea, { target: { value: emptyValue } });
+      expect(screen.getByText('Empty input')).toBeTruthy();
+      expect(
+        screen.getAllByText('Enter or paste TSX source code to run AST analysis.'),
+      ).toHaveLength(2);
+      expect(screen.queryByText('0 Violations · Verified')).toBeNull();
+      expect(
+        (screen.getByRole('button', { name: 'Run Analysis' }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+      expect(
+        (screen.getByRole('button', { name: 'Apply Safe Fixes' }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Component' }));
+    expect(
+      (screen.getByRole('button', { name: 'Run Analysis' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(screen.getByText('5 Diagnostic(s)')).toBeTruthy();
   });
 });

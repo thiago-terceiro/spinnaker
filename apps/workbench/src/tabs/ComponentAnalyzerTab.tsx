@@ -26,7 +26,8 @@ export function ComponentAnalyzerTab() {
   const activeSample =
     ANALYZER_SAMPLES.find((sample) => sample.id === selectedSampleId) ?? DEFAULT_ANALYZER_SAMPLE;
   const activeFilePath = activeSample.filePath;
-  const isStale = sourceCode !== analyzedCode;
+  const isEmptySource = sourceCode.trim().length === 0;
+  const isStale = !isEmptySource && sourceCode !== analyzedCode;
 
   const diffLines = useMemo(
     () => computeLineDiff(analyzedCode, result.safeAutofixedCode),
@@ -34,7 +35,7 @@ export function ComponentAnalyzerTab() {
   );
   const diffHasChanges = hasDiffChanges(diffLines);
   const diffSummary = useMemo(() => summarizeDiff(diffLines), [diffLines]);
-  const canApplySafeFixes = !isStale && result.safeAutofixedCode !== analyzedCode;
+  const canApplySafeFixes = !isEmptySource && !isStale && result.safeAutofixedCode !== analyzedCode;
 
   const handleSelectSample = (sample: AnalyzerSample) => {
     const nextResult = verifyUiSnippet(sample.code, { filePath: sample.filePath });
@@ -53,6 +54,7 @@ export function ComponentAnalyzerTab() {
   };
 
   const handleRunAnalysis = () => {
+    if (isEmptySource) return;
     const nextResult = verifyUiSnippet(sourceCode, { filePath: activeFilePath });
     setAnalyzedCode(sourceCode);
     setResult(nextResult);
@@ -108,18 +110,24 @@ export function ComponentAnalyzerTab() {
               </Text>
             </Stack>
             <Inline gap="space.150">
-              <Badge status={result.passed ? 'succeeded' : 'flagged'}>
-                {result.passed
-                  ? t('analyzerPassedBadge')
-                  : t('analyzerDiagnosticsCountBadge', { count: result.diagnostics.length })}
-              </Badge>
-              <Badge status="succeeded">
-                {t('analyzerSafeCountBadge', { count: result.safeFixCount })}
-              </Badge>
-              <Badge status={result.reviewRequiredCount > 0 ? 'disputed' : 'neutral'}>
-                {t('analyzerReviewCountBadge', { count: result.reviewRequiredCount })}
-              </Badge>
-              <Badge status="neutral">{`${result.durationMs}ms`}</Badge>
+              {isEmptySource ? (
+                <Badge status="neutral">{t('analyzerEmptyBadge')}</Badge>
+              ) : (
+                <>
+                  <Badge status={result.passed ? 'succeeded' : 'flagged'}>
+                    {result.passed
+                      ? t('analyzerPassedBadge')
+                      : t('analyzerDiagnosticsCountBadge', { count: result.diagnostics.length })}
+                  </Badge>
+                  <Badge status="succeeded">
+                    {t('analyzerSafeCountBadge', { count: result.safeFixCount })}
+                  </Badge>
+                  <Badge status={result.reviewRequiredCount > 0 ? 'disputed' : 'neutral'}>
+                    {t('analyzerReviewCountBadge', { count: result.reviewRequiredCount })}
+                  </Badge>
+                  <Badge status="neutral">{`${result.durationMs}ms`}</Badge>
+                </>
+              )}
             </Inline>
           </Inline>
 
@@ -176,7 +184,7 @@ export function ComponentAnalyzerTab() {
               onChange={(event) => setSourceCode(event.target.value)}
             />
             <Inline gap="space.200">
-              <Button variant="primary" onClick={handleRunAnalysis}>
+              <Button variant="primary" disabled={isEmptySource} onClick={handleRunAnalysis}>
                 {t('analyzerRunAction')}
               </Button>
               <Button
@@ -197,9 +205,17 @@ export function ComponentAnalyzerTab() {
 
           <Stack gap="space.200">
             <Text as="h3" variant="subheading" color="text.primary">
-              {t('analyzerDiagnosticsHeading', { count: result.diagnostics.length })}
+              {t('analyzerDiagnosticsHeading', {
+                count: isEmptySource ? 0 : result.diagnostics.length,
+              })}
             </Text>
-            {result.diagnostics.length > 0 ? (
+            {isEmptySource ? (
+              <Box padding="space.300" backgroundColor="surface.secondary" radius="radius.md">
+                <Text variant="body" color="text.primary">
+                  {t('analyzerEmptyPrompt')}
+                </Text>
+              </Box>
+            ) : result.diagnostics.length > 0 ? (
               <Stack gap="space.150">
                 {result.diagnostics.map((diag) => {
                   const isSyntax = diag.ruleId === 'spinnaker/syntax-error';
@@ -264,7 +280,7 @@ export function ComponentAnalyzerTab() {
             <Text as="h3" variant="subheading" color="text.primary">
               {t('analyzerDiffHeading')}
             </Text>
-            {diffHasChanges ? (
+            {!isEmptySource && diffHasChanges ? (
               <Badge status="succeeded">
                 {t('analyzerDiffSummary', {
                   added: diffSummary.added,
@@ -274,7 +290,13 @@ export function ComponentAnalyzerTab() {
             ) : null}
           </Inline>
 
-          {diffHasChanges ? (
+          {isEmptySource ? (
+            <Box padding="space.300" backgroundColor="surface.secondary" radius="radius.md">
+              <Text variant="body" color="text.primary">
+                {t('analyzerEmptyPrompt')}
+              </Text>
+            </Box>
+          ) : diffHasChanges ? (
             <section
               className="wb-diff-viewer"
               aria-label={t('analyzerDiffRegionLabel')}
