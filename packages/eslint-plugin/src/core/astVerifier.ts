@@ -75,9 +75,123 @@ const PRIMITIVE_SUPPORTED_TOKEN_PROPS: Readonly<Record<string, ReadonlySet<strin
   Button: new Set(),
 };
 
+const BOX_PUBLIC_PROPS: ReadonlySet<string> = new Set([
+  ...LAYOUT_TOKEN_PROPS,
+  'as',
+  'children',
+  'id',
+  'role',
+  'aria-label',
+  'aria-labelledby',
+  'data-testid',
+  'data-spinnaker-anchor',
+  'data-spinnaker-id',
+  'data-spinnaker-list-key',
+  'key',
+]);
+
+const STACK_PUBLIC_PROPS: ReadonlySet<string> = new Set([
+  ...LAYOUT_TOKEN_PROPS,
+  'gap',
+  'alignX',
+  'as',
+  'children',
+  'id',
+  'aria-label',
+  'data-testid',
+  'data-spinnaker-anchor',
+  'data-spinnaker-id',
+  'key',
+]);
+
+const INLINE_PUBLIC_PROPS: ReadonlySet<string> = new Set([
+  ...LAYOUT_TOKEN_PROPS,
+  'gap',
+  'alignX',
+  'alignY',
+  'wrap',
+  'as',
+  'children',
+  'id',
+  'role',
+  'aria-label',
+  'data-testid',
+  'data-spinnaker-anchor',
+  'data-spinnaker-id',
+  'key',
+]);
+
+const TEXT_PUBLIC_PROPS: ReadonlySet<string> = new Set([
+  'as',
+  'variant',
+  'color',
+  'tabular',
+  'htmlFor',
+  'id',
+  'children',
+  'data-testid',
+  'key',
+]);
+
+const PRIMITIVE_PUBLIC_PROPS: Readonly<Record<string, ReadonlySet<string>>> = {
+  Box: BOX_PUBLIC_PROPS,
+  Stack: STACK_PUBLIC_PROPS,
+  Inline: INLINE_PUBLIC_PROPS,
+  Text: TEXT_PUBLIC_PROPS,
+};
+
+// Derived from ButtonProps: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'style'> plus Button-specific props.
+const BUTTON_ALLOWED_HTML_PROPS: ReadonlySet<string> = new Set([
+  'variant',
+  'size',
+  'children',
+  'key',
+  'type',
+  'disabled',
+  'name',
+  'value',
+  'form',
+  'formAction',
+  'formEncType',
+  'formMethod',
+  'formNoValidate',
+  'formTarget',
+  'autoFocus',
+  'id',
+  'title',
+  'tabIndex',
+  'role',
+  'dir',
+  'lang',
+  'hidden',
+  'draggable',
+  'onClick',
+  'onDoubleClick',
+  'onFocus',
+  'onBlur',
+  'onKeyDown',
+  'onKeyUp',
+  'onKeyPress',
+  'onMouseDown',
+  'onMouseUp',
+  'onMouseEnter',
+  'onMouseLeave',
+  'onPointerDown',
+  'onPointerUp',
+]);
+
 function supportsTokenProp(targetComponent: string | null, propName: string): boolean {
   if (!targetComponent) return false;
   return PRIMITIVE_SUPPORTED_TOKEN_PROPS[targetComponent]?.has(propName) ?? false;
+}
+
+function supportsRemainingProp(targetComponent: string, attrName: string): boolean {
+  if (targetComponent === 'Button') {
+    if (attrName === 'className' || attrName === 'style') return false;
+    if (attrName.startsWith('aria-') || attrName.startsWith('data-')) return true;
+    return BUTTON_ALLOWED_HTML_PROPS.has(attrName);
+  }
+  return PRIMITIVE_PUBLIC_PROPS[targetComponent]?.has(attrName) ?? false;
 }
 
 const HEX_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -240,18 +354,27 @@ function inspectAndCollectEdits(
     let styleBgToken: string | null = null;
     let tailwindMapped: ReturnType<typeof mapTailwindClassList> | null = null;
 
-    // Pre-scan className to resolve target @spinnaker/ui primitive before safety checks.
+    const existingStaticAttrNames = new Set<string>();
+    const emittedSafePropNames = new Set<string>();
+    const safeReplacedAttrs = new Set<AstNode>();
+    const elementCandidateSafeEdits: TextEdit[] = [];
+    const candidateSafeDiagIndices: number[] = [];
+
+    // Pre-scan attributes to resolve target primitive and track static prop names for duplicate detection.
     for (const attr of attributes) {
       if (attr.type !== 'JSXAttribute') continue;
       const attrNameNode = attr.name as AstNode;
-      if (attrNameNode.name !== 'className') continue;
+      const attrName = typeof attrNameNode.name === 'string' ? attrNameNode.name : '';
+      if (attrName && attrName !== 'className' && attrName !== 'style') {
+        existingStaticAttrNames.add(attrName);
+      }
+      if (attrName !== 'className' || tailwindMapped) continue;
       const clsValue = getStringLiteralValue(attr.value as AstNode | undefined);
       if (!clsValue) continue;
       const tokens = clsValue.split(/\s+/).filter(Boolean);
       if (tokens.some(isTailwindUtilityClass)) {
         tailwindMapped = mapTailwindClassList(clsValue);
       }
-      break;
     }
 
     const resolvedTagName = resolveTargetTag(tagName, tailwindMapped);
@@ -306,22 +429,30 @@ function inspectAndCollectEdits(
             const unsupportedProps = emittedPropNames.filter(
               (propName) => !supportsTokenProp(resolvedTagName, propName),
             );
+            const duplicateProps = emittedPropNames.filter(
+              (propName) =>
+                existingStaticAttrNames.has(propName) || emittedSafePropNames.has(propName),
+            );
             const hasSafeTailwind =
               tailwindMapped.unrecognizedClasses.length === 0 &&
               !hasArbitraryTailwindHex &&
               !tailwindMapped.textColor &&
               emittedPropNames.length > 0 &&
-              unsupportedProps.length === 0;
+              unsupportedProps.length === 0 &&
+              duplicateProps.length === 0;
 
             if (suggestions.length === 0) suggestions.push('padding="space.200"');
 
             const fixSafety: FixSafety = hasSafeTailwind ? 'safe' : 'review-required';
             const suggestionText = hasSafeTailwind
               ? `Replace with semantic @spinnaker/tokens props: ${suggestions.join(' ')}`
-              : unsupportedProps.length > 0
-                ? `Target <${resolvedTagName ?? 'element'}> does not support ${unsupportedProps.join(', ')}; review layout wrapper manually (${suggestions.join(' ')}).`
-                : `Review replacement manually before dropping unmapped/approximate classes (${suggestions.join(' ')}).`;
+              : duplicateProps.length > 0
+                ? `Cannot emit duplicate prop(s) already declared on element: ${duplicateProps.join(', ')}. Review manually.`
+                : unsupportedProps.length > 0
+                  ? `Target <${resolvedTagName ?? 'element'}> does not support ${unsupportedProps.join(', ')}; review layout wrapper manually (${suggestions.join(' ')}).`
+                  : `Review replacement manually before dropping unmapped/approximate classes (${suggestions.join(' ')}).`;
 
+            const diagIndex = pendingDiagnostics.length;
             pendingDiagnostics.push({
               ruleId: 'spinnaker/no-hardcoded-style-values',
               severity: 'error',
@@ -341,7 +472,12 @@ function inspectAndCollectEdits(
               };
               allEdits.push(edit);
               if (hasSafeTailwind) {
-                safeEdits.push(edit);
+                safeReplacedAttrs.add(attr);
+                for (const propName of emittedPropNames) {
+                  emittedSafePropNames.add(propName);
+                }
+                elementCandidateSafeEdits.push(edit);
+                candidateSafeDiagIndices.push(diagIndex);
               }
             }
           }
@@ -357,6 +493,7 @@ function inspectAndCollectEdits(
         if (expr?.type === 'ObjectExpression') {
           const props = (expr.properties as AstNode[]) ?? [];
           const replacements: string[] = [];
+          const emittedStylePropNames: string[] = [];
           const styleDiagnostics: PendingDiagnostic[] = [];
           let hasViolation = false;
           let hasUnmappedProp = false;
@@ -403,15 +540,18 @@ function inspectAndCollectEdits(
                 styleColorToken = suggestion.token;
                 if (tagName === 'Text') {
                   elementStyleColor = suggestion.token;
+                  emittedStylePropNames.push('color');
                   replacements.push(`color="${suggestion.token}"`);
                 } else if (tagName === 'span' && resolvedTagName === 'Text') {
                   elementStyleColor = suggestion.token;
+                  emittedStylePropNames.push('color');
                 } else {
                   hasUnmappedProp = true;
                   unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support color; wrap text in <Text color="${suggestion.token}">.`;
                 }
               } else if (roleHint === 'surface') {
                 styleBgToken = suggestion.token;
+                emittedStylePropNames.push('backgroundColor');
                 replacements.push(`backgroundColor="${suggestion.token}"`);
                 if (!supportsTokenProp(resolvedTagName, 'backgroundColor')) {
                   hasUnmappedProp = true;
@@ -456,12 +596,14 @@ function inspectAndCollectEdits(
               }
               if (keyName === 'padding') {
                 stylePaddingToken = token;
+                emittedStylePropNames.push('padding');
                 replacements.push(`padding="${token}"`);
                 if (!supportsTokenProp(resolvedTagName, 'padding')) {
                   hasUnmappedProp = true;
                   unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support padding; move spacing to a layout container.`;
                 }
               } else if (keyName === 'gap') {
+                emittedStylePropNames.push('gap');
                 replacements.push(`gap="${token}"`);
                 if (!supportsTokenProp(resolvedTagName, 'gap')) {
                   hasUnmappedProp = true;
@@ -487,20 +629,47 @@ function inspectAndCollectEdits(
             }
           }
 
+          const seenStyleProps = new Set<string>();
+          const duplicateStyleProps = new Set<string>();
+          for (const propName of emittedStylePropNames) {
+            if (
+              seenStyleProps.has(propName) ||
+              existingStaticAttrNames.has(propName) ||
+              emittedSafePropNames.has(propName)
+            ) {
+              duplicateStyleProps.add(propName);
+            }
+            seenStyleProps.add(propName);
+          }
+
           const hasMappedReplacement =
             replacements.length > 0 || (elementStyleColor !== null && resolvedTagName === 'Text');
           const isSafeStyleAttribute =
-            hasViolation && !hasUnmappedProp && !hasApproximateValue && hasMappedReplacement;
+            hasViolation &&
+            !hasUnmappedProp &&
+            !hasApproximateValue &&
+            hasMappedReplacement &&
+            duplicateStyleProps.size === 0;
 
           if (isSafeStyleAttribute && elementStyleColor && resolvedTagName === 'Text') {
             safeStyleColorToken = elementStyleColor;
           }
 
+          const duplicateNote =
+            duplicateStyleProps.size > 0
+              ? `Cannot emit duplicate prop(s) already declared on element: ${[...duplicateStyleProps].join(', ')}. Review manually.`
+              : null;
+
           for (const styleDiag of styleDiagnostics) {
+            const diagIndex = pendingDiagnostics.length;
             pendingDiagnostics.push({
               ...styleDiag,
+              suggestion: duplicateNote ?? styleDiag.suggestion,
               fixSafety: isSafeStyleAttribute ? 'safe' : 'review-required',
             });
+            if (isSafeStyleAttribute) {
+              candidateSafeDiagIndices.push(diagIndex);
+            }
           }
 
           if (hasViolation && typeof attr.start === 'number' && typeof attr.end === 'number') {
@@ -516,7 +685,11 @@ function inspectAndCollectEdits(
             );
             if (isSafeStyleAttribute) {
               const safeReplacementText = replacements.join(' ');
-              safeEdits.push(
+              safeReplacedAttrs.add(attr);
+              for (const propName of emittedStylePropNames) {
+                emittedSafePropNames.add(propName);
+              }
+              elementCandidateSafeEdits.push(
                 safeReplacementText === ''
                   ? createAttributeRemovalEdit(code, attr.start, attr.end)
                   : { start: attr.start, end: attr.end, replacement: safeReplacementText },
@@ -603,19 +776,68 @@ function inspectAndCollectEdits(
       }
     }
 
-    // 3. Raw DOM primitive check (<div>, <span>, <button>)
+    // 3. Raw DOM primitive check (<div>, <span>, <button>) with atomic element-level safety.
     if (tagName && RAW_DOM_TAGS.has(tagName) && resolvedTagName) {
       const targetTag = resolvedTagName;
+      const hasSpreadAttr = attributes.some((attr) => attr.type === 'JSXSpreadAttribute');
+      const unsupportedRemainingAttrs: string[] = [];
+      const remainingAttrNames = new Set<string>();
+
+      for (const attr of attributes) {
+        if (attr.type !== 'JSXAttribute' || safeReplacedAttrs.has(attr)) continue;
+        const attrNameNode = attr.name as AstNode;
+        const attrName = typeof attrNameNode.name === 'string' ? attrNameNode.name : '';
+        if (!attrName) continue;
+        remainingAttrNames.add(attrName);
+        if (!supportsRemainingProp(targetTag, attrName)) {
+          unsupportedRemainingAttrs.push(attrName);
+        }
+      }
+
+      const hasExtraPropConflict =
+        targetTag === 'Text' &&
+        (remainingAttrNames.has('as') ||
+          (safeStyleColorToken !== null && remainingAttrNames.has('color')));
+
+      const isSafeRawDomRewrite =
+        !hasSpreadAttr && unsupportedRemainingAttrs.length === 0 && !hasExtraPropConflict;
+
+      if (isSafeRawDomRewrite) {
+        safeEdits.push(...elementCandidateSafeEdits);
+      } else {
+        const blockReason = hasSpreadAttr
+          ? 'JSX spread attributes'
+          : hasExtraPropConflict
+            ? 'conflicting existing Text prop(s)'
+            : `unsupported attribute(s): ${[...new Set(unsupportedRemainingAttrs)].join(', ')}`;
+        for (const diagIndex of candidateSafeDiagIndices) {
+          const existingDiag = pendingDiagnostics[diagIndex];
+          if (!existingDiag) continue;
+          pendingDiagnostics[diagIndex] = {
+            ...existingDiag,
+            fixSafety: 'review-required',
+            suggestion: `Cannot apply automatically because <${tagName}> cannot be safely converted to <${targetTag}> with ${blockReason}.`,
+          };
+        }
+      }
+
+      const rawDomSuggestion = isSafeRawDomRewrite
+        ? `Replace <${tagName}> with <${targetTag}> from @spinnaker/ui.`
+        : hasSpreadAttr
+          ? `Cannot safely convert <${tagName}> to <${targetTag}> because JSX spread attributes cannot be verified statically; migrate manually.`
+          : hasExtraPropConflict
+            ? `Cannot safely convert <${tagName}> to <${targetTag}> because existing props conflict with generated attributes; migrate manually.`
+            : `Cannot safely convert <${tagName}> to <${targetTag}> while unsupported attribute(s) remain: ${[...new Set(unsupportedRemainingAttrs)].join(', ')}.`;
 
       pendingDiagnostics.push({
         ruleId: 'spinnaker/no-raw-dom-primitives',
         severity: 'error',
         message: `Raw HTML element <${tagName}> is disallowed in product views.`,
-        suggestion: `Replace <${tagName}> with <${targetTag}> from @spinnaker/ui.`,
+        suggestion: rawDomSuggestion,
         line: opening.loc?.start.line ?? 1,
         column: (opening.loc?.start.column ?? 0) + 1,
         fixable: true,
-        fixSafety: 'safe',
+        fixSafety: isSafeRawDomRewrite ? 'safe' : 'review-required',
       });
 
       const openingName = opening.name as AstNode;
@@ -635,15 +857,17 @@ function inspectAndCollectEdits(
           replacement: `${targetTag}${allExtraProps}`,
         });
 
-        const safeExtraProps =
-          targetTag === 'Text'
-            ? ` as="span"${safeStyleColorToken ? ` color="${safeStyleColorToken}"` : ''}`
-            : '';
-        safeEdits.push({
-          start: openingName.start,
-          end: openingName.end,
-          replacement: `${targetTag}${safeExtraProps}`,
-        });
+        if (isSafeRawDomRewrite) {
+          const safeExtraProps =
+            targetTag === 'Text'
+              ? ` as="span"${safeStyleColorToken ? ` color="${safeStyleColorToken}"` : ''}`
+              : '';
+          safeEdits.push({
+            start: openingName.start,
+            end: openingName.end,
+            replacement: `${targetTag}${safeExtraProps}`,
+          });
+        }
       }
 
       if (closing) {
@@ -655,9 +879,13 @@ function inspectAndCollectEdits(
             replacement: targetTag,
           };
           allEdits.push(closingEdit);
-          safeEdits.push(closingEdit);
+          if (isSafeRawDomRewrite) {
+            safeEdits.push(closingEdit);
+          }
         }
       }
+    } else {
+      safeEdits.push(...elementCandidateSafeEdits);
     }
   });
 

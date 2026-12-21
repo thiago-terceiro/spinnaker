@@ -296,15 +296,15 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
     await expect(tab6).toHaveCSS('background-color', 'rgb(30, 58, 138)');
 
     await expect(page.getByText('5 Diagnostic(s)', { exact: true })).toBeVisible();
-    await expect(page.getByText('4 Safe autofix', { exact: true })).toBeVisible();
-    await expect(page.getByText('1 Review required', { exact: true })).toBeVisible();
+    await expect(page.getByText('3 Safe autofix', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 Review required', { exact: true })).toBeVisible();
     await expect(
       page.getByRole('region', { name: 'Before and after safe autofix line diff' }),
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Apply Safe Fixes' }).click();
-    await expect(page.getByText('1 Diagnostic(s)', { exact: true })).toBeVisible();
-    await expect(page.getByText('1 Review required', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 Diagnostic(s)', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 Review required', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Reset Component' }).click();
     await expect(page.getByText('5 Diagnostic(s)', { exact: true })).toBeVisible();

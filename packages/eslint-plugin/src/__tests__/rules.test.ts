@@ -139,8 +139,8 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
 
     expect(result.passed).toBe(false);
     expect(result.filePath).toBe('SettlementRow.tsx');
-    expect(result.safeFixCount).toBe(1);
-    expect(result.reviewRequiredCount).toBe(2);
+    expect(result.safeFixCount).toBe(0);
+    expect(result.reviewRequiredCount).toBe(3);
 
     const rawDomDiag = result.diagnostics.find(
       (d) => d.ruleId === 'spinnaker/no-raw-dom-primitives',
@@ -154,12 +154,13 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
 
     expect(rawDomDiag?.id).toContain('spinnaker/no-raw-dom-primitives:');
     expect(rawDomDiag?.fixable).toBe(true);
-    expect(rawDomDiag?.fixSafety).toBe('safe');
+    // style remains on the element and BoxProps does not accept style, so <div> cannot be safely rewritten.
+    expect(rawDomDiag?.fixSafety).toBe('review-required');
     expect(styleDiag?.fixSafety).toBe('review-required');
     expect(financeDiag?.fixSafety).toBe('review-required');
 
-    // Safe autofix rewrites the raw <div> without dropping ambiguous inline style or assuming 'EUR'.
-    expect(result.safeAutofixedCode).toBe("<Box style={{ color: '#635bff' }}>129.99</Box>");
+    // Safe autofix leaves the compound snippet unchanged rather than emitting invalid <Box style={...}> or assuming 'EUR'.
+    expect(result.safeAutofixedCode).toBe(compound);
     expect(result.safeAutofixedCode).not.toContain('EUR');
     // Legacy autofixedCode remains backward-compatible.
     expect(result.autofixedCode).toBe(
@@ -260,14 +261,16 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
     );
   });
 
-  it('validates emitted props against the resolved @spinnaker/ui primitive before marking edits safe', () => {
-    // 1. <button className="p-4 bg-white"> -> Button (no layout token props supported)
-    const buttonRes = verifyUiSnippet('<button className="p-4 bg-white">Approve</button>');
+  it('enforces atomic element-level safety against actual @spinnaker/ui primitive prop contracts', () => {
+    // 1. <button className="p-4 bg-white"> -> Button (className omitted from ButtonProps; entire rewrite stays review-required)
+    const buttonInput = '<button className="p-4 bg-white">Approve</button>';
+    const buttonRes = verifyUiSnippet(buttonInput);
+    expect(buttonRes.safeFixCount).toBe(0);
     expect(
       buttonRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
     ).toMatchObject({
-      fixSafety: 'safe',
-      suggestion: expect.stringContaining('<Button>'),
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('Cannot safely convert <button> to <Button>'),
     });
     expect(
       buttonRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-hardcoded-style-values'),
@@ -275,15 +278,17 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
       fixSafety: 'review-required',
       suggestion: expect.stringContaining('<Button> does not support padding, backgroundColor'),
     });
-    expect(buttonRes.safeAutofixedCode).toBe('<Button className="p-4 bg-white">Approve</Button>');
+    expect(buttonRes.safeAutofixedCode).toBe(buttonInput);
 
-    // 2. <span className="p-4"> -> Text (no padding prop supported)
-    const spanPadRes = verifyUiSnippet('<span className="p-4">Note</span>');
+    // 2. <span className="p-4"> -> Text (className and padding unsupported on TextProps)
+    const spanPadInput = '<span className="p-4">Note</span>';
+    const spanPadRes = verifyUiSnippet(spanPadInput);
+    expect(spanPadRes.safeFixCount).toBe(0);
     expect(
       spanPadRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
     ).toMatchObject({
-      fixSafety: 'safe',
-      suggestion: expect.stringContaining('<Text>'),
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('Cannot safely convert <span> to <Text>'),
     });
     expect(
       spanPadRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-hardcoded-style-values'),
@@ -291,15 +296,17 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
       fixSafety: 'review-required',
       suggestion: expect.stringContaining('<Text> does not support padding'),
     });
-    expect(spanPadRes.safeAutofixedCode).toBe('<Text as="span" className="p-4">Note</Text>');
+    expect(spanPadRes.safeAutofixedCode).toBe(spanPadInput);
 
-    // 3. <div style={{ gap: '16px' }}> -> Box (no gap prop supported)
-    const divGapRes = verifyUiSnippet("<div style={{ gap: '16px' }}>Items</div>");
+    // 3. <div style={{ gap: '16px' }}> -> Box (style and gap unsupported on BoxProps)
+    const divGapInput = "<div style={{ gap: '16px' }}>Items</div>";
+    const divGapRes = verifyUiSnippet(divGapInput);
+    expect(divGapRes.safeFixCount).toBe(0);
     expect(
       divGapRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
     ).toMatchObject({
-      fixSafety: 'safe',
-      suggestion: expect.stringContaining('<Box>'),
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('Cannot safely convert <div> to <Box>'),
     });
     expect(
       divGapRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-hardcoded-style-values'),
@@ -307,17 +314,17 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
       fixSafety: 'review-required',
       suggestion: expect.stringContaining('<Box> does not support gap'),
     });
-    expect(divGapRes.safeAutofixedCode).toBe("<Box style={{ gap: '16px' }}>Items</Box>");
+    expect(divGapRes.safeAutofixedCode).toBe(divGapInput);
 
-    // 4. <span className="flex" style={{ color: '#0f172a' }}> -> Inline (must NOT silently drop color)
-    const spanFlexColorRes = verifyUiSnippet(
-      '<span className="flex" style={{ color: \'#0f172a\' }}>Label</span>',
-    );
+    // 4. <span className="flex" style={{ color: '#0f172a' }}> -> Inline (neither className, style, nor color supported)
+    const spanFlexColorInput = '<span className="flex" style={{ color: \'#0f172a\' }}>Label</span>';
+    const spanFlexColorRes = verifyUiSnippet(spanFlexColorInput);
+    expect(spanFlexColorRes.safeFixCount).toBe(0);
     expect(
       spanFlexColorRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-raw-dom-primitives'),
     ).toMatchObject({
-      fixSafety: 'safe',
-      suggestion: expect.stringContaining('<Inline>'),
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('Cannot safely convert <span> to <Inline>'),
     });
     const styleDiags = spanFlexColorRes.diagnostics.filter(
       (d) => d.ruleId === 'spinnaker/no-hardcoded-style-values',
@@ -327,9 +334,25 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
     expect(styleDiags.some((d) => d.suggestion.includes('<Inline> does not support color'))).toBe(
       true,
     );
-    expect(spanFlexColorRes.safeAutofixedCode).toBe(
-      '<Inline className="flex" style={{ color: \'#0f172a\' }}>Label</Inline>',
-    );
+    expect(spanFlexColorRes.safeAutofixedCode).toBe(spanFlexColorInput);
+
+    // Unsupported remaining event handlers or JSX spreads roll back candidate safe edits atomically.
+    const divWithClick = '<div className="p-4 bg-white" onClick={handleClick}>Card</div>';
+    const divWithClickRes = verifyUiSnippet(divWithClick);
+    expect(divWithClickRes.safeFixCount).toBe(0);
+    expect(divWithClickRes.diagnostics.every((d) => d.fixSafety === 'review-required')).toBe(true);
+    expect(divWithClickRes.safeAutofixedCode).toBe(divWithClick);
+
+    const spanWithClick = "<span style={{ color: '#0f172a' }} onClick={handleClick}>Text</span>";
+    const spanWithClickRes = verifyUiSnippet(spanWithClick);
+    expect(spanWithClickRes.safeFixCount).toBe(0);
+    expect(spanWithClickRes.diagnostics.every((d) => d.fixSafety === 'review-required')).toBe(true);
+    expect(spanWithClickRes.safeAutofixedCode).toBe(spanWithClick);
+
+    const buttonSpread = '<button {...props}>Approve</button>';
+    const buttonSpreadRes = verifyUiSnippet(buttonSpread);
+    expect(buttonSpreadRes.safeFixCount).toBe(0);
+    expect(buttonSpreadRes.safeAutofixedCode).toBe(buttonSpread);
 
     // Positive controls: genuinely safe primitive/prop combinations remain safe.
     const stackRes = verifyUiSnippet(
@@ -338,6 +361,14 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
     expect(stackRes.reviewRequiredCount).toBe(0);
     expect(stackRes.safeAutofixedCode).toBe(
       '<Stack padding="space.400" gap="space.300" backgroundColor="surface.primary" radius="radius.lg" keyline="default">Card</Stack>',
+    );
+
+    const divSafeStyleRes = verifyUiSnippet(
+      "<div style={{ padding: '16px', backgroundColor: '#ffffff' }}>Banner</div>",
+    );
+    expect(divSafeStyleRes.reviewRequiredCount).toBe(0);
+    expect(divSafeStyleRes.safeAutofixedCode).toBe(
+      '<Box padding="space.400" backgroundColor="surface.primary">Banner</Box>',
     );
 
     const stackInlineStyleRes = verifyUiSnippet(
@@ -355,5 +386,35 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
     const spanColorRes = verifyUiSnippet("<span style={{ color: '#0f172a' }}>Text</span>");
     expect(spanColorRes.reviewRequiredCount).toBe(0);
     expect(spanColorRes.safeAutofixedCode).toBe('<Text as="span" color="text.primary">Text</Text>');
+
+    const buttonSafeRes = verifyUiSnippet('<button type="button">Approve</button>');
+    expect(buttonSafeRes.reviewRequiredCount).toBe(0);
+    expect(buttonSafeRes.safeAutofixedCode).toBe('<Button type="button">Approve</Button>');
+  });
+
+  it('prevents duplicate JSX attributes when mapped token props are already declared', () => {
+    const dupTextColor = '<Text color="text.muted" style={{ color: \'#0f172a\' }}>Settled</Text>';
+    const dupTextColorRes = verifyUiSnippet(dupTextColor);
+    expect(dupTextColorRes.safeFixCount).toBe(0);
+    expect(dupTextColorRes.diagnostics[0]).toMatchObject({
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('duplicate prop(s) already declared on element: color'),
+    });
+    expect(dupTextColorRes.safeAutofixedCode).toBe(dupTextColor);
+
+    const dupBoxPadding = '<Box padding="space.200" className="p-4 bg-white">Card</Box>';
+    const dupBoxPaddingRes = verifyUiSnippet(dupBoxPadding);
+    expect(dupBoxPaddingRes.safeFixCount).toBe(0);
+    expect(dupBoxPaddingRes.diagnostics[0]).toMatchObject({
+      fixSafety: 'review-required',
+      suggestion: expect.stringContaining('duplicate prop(s) already declared on element: padding'),
+    });
+    expect(dupBoxPaddingRes.safeAutofixedCode).toBe(dupBoxPadding);
+
+    const dupCrossAttr = '<div className="p-4" style={{ padding: \'16px\' }}>Card</div>';
+    const dupCrossAttrRes = verifyUiSnippet(dupCrossAttr);
+    expect(dupCrossAttrRes.safeFixCount).toBe(0);
+    expect(dupCrossAttrRes.diagnostics.every((d) => d.fixSafety === 'review-required')).toBe(true);
+    expect(dupCrossAttrRes.safeAutofixedCode).toBe(dupCrossAttr);
   });
 });

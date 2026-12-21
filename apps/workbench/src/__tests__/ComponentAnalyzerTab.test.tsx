@@ -41,8 +41,8 @@ describe('ComponentAnalyzerTab', () => {
 
     expect(screen.getByRole('heading', { name: 'Component Analyzer' })).toBeTruthy();
     expect(screen.getByText('5 Diagnostic(s)')).toBeTruthy();
-    expect(screen.getByText('4 Safe autofix')).toBeTruthy();
-    expect(screen.getByText('1 Review required')).toBeTruthy();
+    expect(screen.getByText('3 Safe autofix')).toBeTruthy();
+    expect(screen.getByText('2 Review required')).toBeTruthy();
 
     expect(screen.getAllByText(/SettlementBanner\.tsx:3:/)).toHaveLength(3);
     expect(
@@ -58,10 +58,10 @@ describe('ComponentAnalyzerTab', () => {
     expect(applyButton.disabled).toBe(false);
     fireEvent.click(applyButton);
 
-    // Safe fixes resolved 4 violations; the ambiguous #635bff + fontWeight style remains.
-    expect(screen.getByText('1 Diagnostic(s)')).toBeTruthy();
+    // Safe fixes resolved 3 violations on <div>; <span> and its ambiguous inline style remain together for review.
+    expect(screen.getByText('2 Diagnostic(s)')).toBeTruthy();
     expect(screen.getByText('0 Safe autofix')).toBeTruthy();
-    expect(screen.getByText('1 Review required')).toBeTruthy();
+    expect(screen.getByText('2 Review required')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: 'Apply Safe Fixes' }) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -70,9 +70,7 @@ describe('ComponentAnalyzerTab', () => {
       name: /TSX component source \(SettlementBanner\.tsx\)/,
     }) as HTMLTextAreaElement;
     expect(textarea.value).toContain('<Box padding="space.400" backgroundColor="surface.primary">');
-    expect(textarea.value).toContain(
-      '<Text as="span" style={{ color: "#635bff", fontWeight: 700 }}>',
-    );
+    expect(textarea.value).toContain('<span style={{ color: "#635bff", fontWeight: 700 }}>');
 
     // Reset restores the original unfixed sample and diagnostics.
     fireEvent.click(screen.getByRole('button', { name: 'Reset Component' }));
