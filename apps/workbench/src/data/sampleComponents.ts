@@ -14,6 +14,23 @@ export interface AnalyzerSample {
   readonly code: string;
 }
 
+const RAW_PRIMITIVES_SAMPLE: AnalyzerSample = {
+  id: 'raw-primitives',
+  filePath: 'CheckoutSummaryCard.tsx',
+  labelKey: 'analyzerSampleRawLabel',
+  descriptionKey: 'analyzerSampleRawDesc',
+  code: [
+    'export function CheckoutSummaryCard() {',
+    '  return (',
+    '    <div className="flex flex-col gap-3 p-4 bg-white rounded-lg border">',
+    '      <span style={{ color: "#0f172a" }}>SEPA Batch #418</span>',
+    '      <button type="button">Confirm Settlement</button>',
+    '    </div>',
+    '  );',
+    '}',
+  ].join('\n'),
+};
+
 const STYLES_SAMPLE: AnalyzerSample = {
   id: 'hardcoded-styles',
   filePath: 'SettlementBanner.tsx',
@@ -33,22 +50,7 @@ const STYLES_SAMPLE: AnalyzerSample = {
 };
 
 export const ANALYZER_SAMPLES: readonly AnalyzerSample[] = [
-  {
-    id: 'raw-primitives',
-    filePath: 'CheckoutSummaryCard.tsx',
-    labelKey: 'analyzerSampleRawLabel',
-    descriptionKey: 'analyzerSampleRawDesc',
-    code: [
-      'export function CheckoutSummaryCard() {',
-      '  return (',
-      '    <div className="flex flex-col gap-3 p-4 bg-white rounded-lg border">',
-      '      <span style={{ color: "#0f172a" }}>SEPA Batch #418</span>',
-      '      <button type="button">Confirm Settlement</button>',
-      '    </div>',
-      '  );',
-      '}',
-    ].join('\n'),
-  },
+  RAW_PRIMITIVES_SAMPLE,
   STYLES_SAMPLE,
   {
     id: 'financial-values',
@@ -92,4 +94,4 @@ export const ANALYZER_SAMPLES: readonly AnalyzerSample[] = [
   },
 ];
 
-export const DEFAULT_ANALYZER_SAMPLE: AnalyzerSample = STYLES_SAMPLE;
+export const DEFAULT_ANALYZER_SAMPLE: AnalyzerSample = RAW_PRIMITIVES_SAMPLE;

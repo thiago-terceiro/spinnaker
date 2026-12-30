@@ -1,4 +1,4 @@
-import { verifyUiSnippet } from '@spinnaker/eslint-plugin/browser';
+import { type SnippetVerificationResult, verifyUiSnippet } from '@spinnaker/eslint-plugin/browser';
 import { Badge, Box, Button, Inline, Stack, Text } from '@spinnaker/ui';
 import { useMemo, useState } from 'react';
 import {
@@ -9,55 +9,79 @@ import {
 import { useI18n } from '../i18n/I18nContext.js';
 import { computeLineDiff, hasDiffChanges, summarizeDiff } from '../utils/lineDiff.js';
 
+interface SampleAnalyzerState {
+  readonly sourceCode: string;
+  readonly analyzedCode: string | null;
+  readonly result: SnippetVerificationResult | null;
+}
+
+function createInitialSampleStates(): Record<AnalyzerSample['id'], SampleAnalyzerState> {
+  return ANALYZER_SAMPLES.reduce(
+    (acc, sample) => {
+      acc[sample.id] = {
+        sourceCode: sample.code,
+        analyzedCode: null,
+        result: null,
+      };
+      return acc;
+    },
+    {} as Record<AnalyzerSample['id'], SampleAnalyzerState>,
+  );
+}
+
 export function ComponentAnalyzerTab() {
   const { t } = useI18n();
   const [selectedSampleId, setSelectedSampleId] = useState<AnalyzerSample['id']>(
     DEFAULT_ANALYZER_SAMPLE.id,
   );
-  const [sourceCode, setSourceCode] = useState<string>(DEFAULT_ANALYZER_SAMPLE.code);
-  const [analyzedCode, setAnalyzedCode] = useState<string>(DEFAULT_ANALYZER_SAMPLE.code);
-  const [result, setResult] = useState(() =>
-    verifyUiSnippet(DEFAULT_ANALYZER_SAMPLE.code, {
-      filePath: DEFAULT_ANALYZER_SAMPLE.filePath,
-    }),
-  );
+  const [sampleStates, setSampleStates] =
+    useState<Record<AnalyzerSample['id'], SampleAnalyzerState>>(createInitialSampleStates);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
   const activeSample =
     ANALYZER_SAMPLES.find((sample) => sample.id === selectedSampleId) ?? DEFAULT_ANALYZER_SAMPLE;
   const activeFilePath = activeSample.filePath;
+  const currentState = sampleStates[activeSample.id];
+  const { sourceCode, analyzedCode, result } = currentState;
   const isEmptySource = sourceCode.trim().length === 0;
-  const isStale = !isEmptySource && sourceCode !== analyzedCode;
+  const hasResult = result !== null && analyzedCode !== null;
+  const isStale = !isEmptySource && hasResult && sourceCode !== analyzedCode;
 
   const diffLines = useMemo(
-    () => computeLineDiff(analyzedCode, result.safeAutofixedCode),
-    [analyzedCode, result.safeAutofixedCode],
+    () => (hasResult ? computeLineDiff(analyzedCode, result.safeAutofixedCode) : []),
+    [hasResult, analyzedCode, result],
   );
   const diffHasChanges = hasDiffChanges(diffLines);
   const diffSummary = useMemo(() => summarizeDiff(diffLines), [diffLines]);
-  const canApplySafeFixes = !isEmptySource && !isStale && result.safeAutofixedCode !== analyzedCode;
+  const canApplySafeFixes =
+    !isEmptySource && hasResult && !isStale && result.safeAutofixedCode !== analyzedCode;
+
+  const handleSourceChange = (nextSource: string) => {
+    setSampleStates((prev) => ({
+      ...prev,
+      [activeSample.id]: {
+        ...prev[activeSample.id],
+        sourceCode: nextSource,
+      },
+    }));
+  };
 
   const handleSelectSample = (sample: AnalyzerSample) => {
-    const nextResult = verifyUiSnippet(sample.code, { filePath: sample.filePath });
     setSelectedSampleId(sample.id);
-    setSourceCode(sample.code);
-    setAnalyzedCode(sample.code);
-    setResult(nextResult);
-    setStatusMessage(
-      t('analyzerStatusAnalyzed', {
-        filePath: sample.filePath,
-        total: nextResult.diagnostics.length,
-        safe: nextResult.safeFixCount,
-        review: nextResult.reviewRequiredCount,
-      }),
-    );
+    setStatusMessage('');
   };
 
   const handleRunAnalysis = () => {
     if (isEmptySource) return;
     const nextResult = verifyUiSnippet(sourceCode, { filePath: activeFilePath });
-    setAnalyzedCode(sourceCode);
-    setResult(nextResult);
+    setSampleStates((prev) => ({
+      ...prev,
+      [activeSample.id]: {
+        ...prev[activeSample.id],
+        analyzedCode: sourceCode,
+        result: nextResult,
+      },
+    }));
     setStatusMessage(
       t('analyzerStatusAnalyzed', {
         filePath: activeFilePath,
@@ -69,12 +93,17 @@ export function ComponentAnalyzerTab() {
   };
 
   const handleApplySafeFixes = () => {
-    if (!canApplySafeFixes) return;
+    if (!canApplySafeFixes || !result) return;
     const nextCode = result.safeAutofixedCode;
     const nextResult = verifyUiSnippet(nextCode, { filePath: activeFilePath });
-    setSourceCode(nextCode);
-    setAnalyzedCode(nextCode);
-    setResult(nextResult);
+    setSampleStates((prev) => ({
+      ...prev,
+      [activeSample.id]: {
+        sourceCode: nextCode,
+        analyzedCode: nextCode,
+        result: nextResult,
+      },
+    }));
     setStatusMessage(
       t('analyzerStatusSafeApplied', {
         filePath: activeFilePath,
@@ -84,10 +113,14 @@ export function ComponentAnalyzerTab() {
   };
 
   const handleReset = () => {
-    const nextResult = verifyUiSnippet(activeSample.code, { filePath: activeSample.filePath });
-    setSourceCode(activeSample.code);
-    setAnalyzedCode(activeSample.code);
-    setResult(nextResult);
+    setSampleStates((prev) => ({
+      ...prev,
+      [activeSample.id]: {
+        sourceCode: activeSample.code,
+        analyzedCode: null,
+        result: null,
+      },
+    }));
     setStatusMessage(t('analyzerStatusReset', { filePath: activeSample.filePath }));
   };
 
@@ -112,6 +145,8 @@ export function ComponentAnalyzerTab() {
             <Inline gap="space.150">
               {isEmptySource ? (
                 <Badge status="neutral">{t('analyzerEmptyBadge')}</Badge>
+              ) : !hasResult ? (
+                <Badge status="neutral">{t('analyzerIdleBadge')}</Badge>
               ) : (
                 <>
                   <Badge status={result.passed ? 'succeeded' : 'flagged'}>
@@ -181,7 +216,7 @@ export function ComponentAnalyzerTab() {
               className="wb-textarea wb-analyzer-textarea"
               spellCheck={false}
               value={sourceCode}
-              onChange={(event) => setSourceCode(event.target.value)}
+              onChange={(event) => handleSourceChange(event.target.value)}
             />
             <Inline gap="space.200">
               <Button variant="primary" disabled={isEmptySource} onClick={handleRunAnalysis}>
@@ -206,13 +241,19 @@ export function ComponentAnalyzerTab() {
           <Stack gap="space.200">
             <Text as="h3" variant="subheading" color="text.primary">
               {t('analyzerDiagnosticsHeading', {
-                count: isEmptySource ? 0 : result.diagnostics.length,
+                count: isEmptySource || !hasResult ? 0 : result.diagnostics.length,
               })}
             </Text>
             {isEmptySource ? (
               <Box padding="space.300" backgroundColor="surface.secondary" radius="radius.md">
                 <Text variant="body" color="text.primary">
                   {t('analyzerEmptyPrompt')}
+                </Text>
+              </Box>
+            ) : !hasResult ? (
+              <Box padding="space.300" backgroundColor="surface.secondary" radius="radius.md">
+                <Text variant="body" color="text.primary">
+                  {t('analyzerIdlePrompt')}
                 </Text>
               </Box>
             ) : result.diagnostics.length > 0 ? (
@@ -280,7 +321,7 @@ export function ComponentAnalyzerTab() {
             <Text as="h3" variant="subheading" color="text.primary">
               {t('analyzerDiffHeading')}
             </Text>
-            {!isEmptySource && diffHasChanges ? (
+            {!isEmptySource && hasResult && diffHasChanges ? (
               <Badge status="succeeded">
                 {t('analyzerDiffSummary', {
                   added: diffSummary.added,
@@ -294,6 +335,12 @@ export function ComponentAnalyzerTab() {
             <Box padding="space.300" backgroundColor="surface.secondary" radius="radius.md">
               <Text variant="body" color="text.primary">
                 {t('analyzerEmptyPrompt')}
+              </Text>
+            </Box>
+          ) : !hasResult ? (
+            <Box padding="space.300" backgroundColor="surface.secondary" radius="radius.md">
+              <Text variant="body" color="text.primary">
+                {t('analyzerIdleDiffPrompt')}
               </Text>
             </Box>
           ) : diffHasChanges ? (

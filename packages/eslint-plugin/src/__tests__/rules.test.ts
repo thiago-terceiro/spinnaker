@@ -417,4 +417,89 @@ describe('@spinnaker/eslint-plugin ESLint RuleTester & AST verifier', () => {
     expect(dupCrossAttrRes.diagnostics.every((d) => d.fixSafety === 'review-required')).toBe(true);
     expect(dupCrossAttrRes.safeAutofixedCode).toBe(dupCrossAttr);
   });
+
+  it('distinguishes exact token-only span color styles from approximate or unmapped inline style objects', () => {
+    // Exact token color only (#0f172a -> text.primary) with no unmapped style props: safe.
+    const exactOnly = "<span style={{ color: '#0f172a' }}>SEPA Batch #418</span>";
+    const exactOnlyRes = verifyUiSnippet(exactOnly);
+    expect(exactOnlyRes.reviewRequiredCount).toBe(0);
+    expect(exactOnlyRes.safeFixCount).toBe(2);
+    expect(exactOnlyRes.safeAutofixedCode).toBe(
+      '<Text as="span" color="text.primary">SEPA Batch #418</Text>',
+    );
+
+    // Exact token color + unmapped fontWeight: review-required (removing style would lose fontWeight).
+    const exactWithFontWeight =
+      "<span style={{ color: '#0f172a', fontWeight: 700 }}>Payout window</span>";
+    const exactWithFontWeightRes = verifyUiSnippet(exactWithFontWeight);
+    expect(exactWithFontWeightRes.safeFixCount).toBe(0);
+    expect(exactWithFontWeightRes.reviewRequiredCount).toBe(2);
+    expect(exactWithFontWeightRes.safeAutofixedCode).toBe(exactWithFontWeight);
+    expect(
+      exactWithFontWeightRes.diagnostics.find(
+        (d) => d.ruleId === 'spinnaker/no-hardcoded-style-values',
+      )?.suggestion,
+    ).toContain('fontWeight');
+    const exactWithFontWeightRawDom = exactWithFontWeightRes.diagnostics.find(
+      (d) => d.ruleId === 'spinnaker/no-raw-dom-primitives',
+    );
+    expect(exactWithFontWeightRawDom?.suggestion).toContain(
+      'fontWeight: 700 has no supported Text prop',
+    );
+    expect(exactWithFontWeightRawDom?.suggestion).not.toContain('no exact semantic token match');
+    expect(exactWithFontWeightRawDom?.suggestion).not.toContain(
+      'unsupported attribute(s) remain: style',
+    );
+
+    // Approximate non-token hex (#635bff -> nearest text.primary #0f172a): review-required.
+    const approxOnly = "<span style={{ color: '#635bff' }}>Payout window</span>";
+    const approxOnlyRes = verifyUiSnippet(approxOnly);
+    expect(approxOnlyRes.safeFixCount).toBe(0);
+    expect(approxOnlyRes.reviewRequiredCount).toBe(2);
+    expect(approxOnlyRes.safeAutofixedCode).toBe(approxOnly);
+    expect(
+      approxOnlyRes.diagnostics.find((d) => d.ruleId === 'spinnaker/no-hardcoded-style-values')
+        ?.suggestion,
+    ).toContain('Nearest semantic token');
+    const approxOnlyRawDom = approxOnlyRes.diagnostics.find(
+      (d) => d.ruleId === 'spinnaker/no-raw-dom-primitives',
+    );
+    expect(approxOnlyRawDom?.suggestion).toContain(
+      'color #635bff has no exact semantic token match',
+    );
+    expect(approxOnlyRawDom?.suggestion).not.toContain('no supported Text prop');
+    expect(approxOnlyRawDom?.suggestion).not.toContain('unsupported attribute(s) remain: style');
+
+    // SettlementBanner case: approximate hex + unmapped fontWeight -> review-required with explicit reason.
+    const approxWithFontWeight =
+      "<span style={{ color: '#635bff', fontWeight: 700 }}>Payout window</span>";
+    const approxWithFontWeightRes = verifyUiSnippet(approxWithFontWeight);
+    expect(approxWithFontWeightRes.safeFixCount).toBe(0);
+    expect(approxWithFontWeightRes.reviewRequiredCount).toBe(2);
+    expect(approxWithFontWeightRes.safeAutofixedCode).toBe(approxWithFontWeight);
+    const bannerStyleDiag = approxWithFontWeightRes.diagnostics.find(
+      (d) => d.ruleId === 'spinnaker/no-hardcoded-style-values',
+    );
+    expect(bannerStyleDiag?.suggestion).toContain('Nearest semantic token');
+    expect(bannerStyleDiag?.suggestion).toContain('fontWeight');
+    const bannerRawDomDiag = approxWithFontWeightRes.diagnostics.find(
+      (d) => d.ruleId === 'spinnaker/no-raw-dom-primitives',
+    );
+    expect(bannerRawDomDiag?.suggestion).toContain(
+      'color #635bff has no exact semantic token match',
+    );
+    expect(bannerRawDomDiag?.suggestion).toContain('fontWeight: 700 has no supported Text prop');
+    expect(bannerRawDomDiag?.suggestion).toContain(
+      "Removing these styles would change the component's appearance",
+    );
+    expect(bannerRawDomDiag?.suggestion).not.toContain('unsupported attribute(s) remain: style');
+
+    // Box gap case: cites unsupported Box prop explicitly.
+    const divGapDetailRes = verifyUiSnippet("<div style={{ gap: '16px' }}>Items</div>");
+    const divGapRawDom = divGapDetailRes.diagnostics.find(
+      (d) => d.ruleId === 'spinnaker/no-raw-dom-primitives',
+    );
+    expect(divGapRawDom?.suggestion).toContain('gap: 16px has no supported Box prop');
+    expect(divGapRawDom?.suggestion).not.toContain('unsupported attribute(s) remain: style');
+  });
 });

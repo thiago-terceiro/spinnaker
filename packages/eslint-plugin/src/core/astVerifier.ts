@@ -51,6 +51,12 @@ interface TextEdit {
 
 type PendingDiagnostic = Omit<VerificationDiagnostic, 'id' | 'filePath'>;
 
+interface StyleBlockingDetails {
+  approximateValues: string[];
+  unsupportedProps: string[];
+  dynamicStyle: boolean;
+}
+
 const RAW_DOM_TAGS = new Set(['div', 'span', 'button']);
 const MONETARY_PROP_NAMES = new Set(['amount', 'value', 'price', 'fee', 'total', 'balance', 'tax']);
 const RATE_PROP_NAMES = new Set(['delta', 'rate', 'bps']);
@@ -359,6 +365,7 @@ function inspectAndCollectEdits(
     const safeReplacedAttrs = new Set<AstNode>();
     const elementCandidateSafeEdits: TextEdit[] = [];
     const candidateSafeDiagIndices: number[] = [];
+    let styleBlockingDetails: StyleBlockingDetails | null = null;
 
     // Pre-scan attributes to resolve target primitive and track static prop names for duplicate detection.
     for (const attr of attributes) {
@@ -494,6 +501,9 @@ function inspectAndCollectEdits(
           const props = (expr.properties as AstNode[]) ?? [];
           const replacements: string[] = [];
           const emittedStylePropNames: string[] = [];
+          const unmappedStyleKeys: string[] = [];
+          const approximateReasons: string[] = [];
+          const unsupportedPropReasons: string[] = [];
           const styleDiagnostics: PendingDiagnostic[] = [];
           let hasViolation = false;
           let hasUnmappedProp = false;
@@ -503,6 +513,8 @@ function inspectAndCollectEdits(
           for (const prop of props) {
             if (prop.type !== 'ObjectProperty') {
               hasUnmappedProp = true;
+              unmappedStyleKeys.push('...spread');
+              unsupportedPropReasons.push('spread style entries cannot be mapped statically');
               continue;
             }
             const keyNode = prop.key as AstNode;
@@ -535,6 +547,9 @@ function inspectAndCollectEdits(
 
               if (!isExactColor) {
                 hasApproximateValue = true;
+                approximateReasons.push(
+                  `${keyName || 'color'} ${strVal} has no exact semantic token match`,
+                );
               }
               if (roleHint === 'text') {
                 styleColorToken = suggestion.token;
@@ -548,6 +563,9 @@ function inspectAndCollectEdits(
                 } else {
                   hasUnmappedProp = true;
                   unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support color; wrap text in <Text color="${suggestion.token}">.`;
+                  unsupportedPropReasons.push(
+                    `${keyName}: ${strVal} has no supported ${resolvedTagName ?? 'target'} prop`,
+                  );
                 }
               } else if (roleHint === 'surface') {
                 styleBgToken = suggestion.token;
@@ -556,9 +574,16 @@ function inspectAndCollectEdits(
                 if (!supportsTokenProp(resolvedTagName, 'backgroundColor')) {
                   hasUnmappedProp = true;
                   unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support backgroundColor; move surface styling to a layout container.`;
+                  unsupportedPropReasons.push(
+                    `${keyName}: ${strVal} has no supported ${resolvedTagName ?? 'target'} prop`,
+                  );
                 }
               } else {
                 hasUnmappedProp = true;
+                unmappedStyleKeys.push(keyName || 'expression');
+                unsupportedPropReasons.push(
+                  `${keyName || 'style property'}: ${strVal} has no supported ${resolvedTagName ?? 'target'} prop`,
+                );
               }
               styleDiagnostics.push({
                 ruleId: 'spinnaker/no-hardcoded-style-values',
@@ -601,6 +626,13 @@ function inspectAndCollectEdits(
                 if (!supportsTokenProp(resolvedTagName, 'padding')) {
                   hasUnmappedProp = true;
                   unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support padding; move spacing to a layout container.`;
+                  unsupportedPropReasons.push(
+                    `${keyName}: ${String(rawInput)} has no supported ${resolvedTagName ?? 'target'} prop`,
+                  );
+                } else if (!isExactSpacing) {
+                  approximateReasons.push(
+                    `${keyName} ${String(rawInput)} has no exact spacing token match`,
+                  );
                 }
               } else if (keyName === 'gap') {
                 emittedStylePropNames.push('gap');
@@ -608,9 +640,20 @@ function inspectAndCollectEdits(
                 if (!supportsTokenProp(resolvedTagName, 'gap')) {
                   hasUnmappedProp = true;
                   unsupportedTargetNote = `Target <${resolvedTagName ?? 'element'}> does not support gap; use <Stack> or <Inline> instead.`;
+                  unsupportedPropReasons.push(
+                    `${keyName}: ${String(rawInput)} has no supported ${resolvedTagName ?? 'target'} prop`,
+                  );
+                } else if (!isExactSpacing) {
+                  approximateReasons.push(
+                    `${keyName} ${String(rawInput)} has no exact spacing token match`,
+                  );
                 }
               } else {
                 hasUnmappedProp = true;
+                unmappedStyleKeys.push(keyName || 'expression');
+                unsupportedPropReasons.push(
+                  `${keyName || 'style property'}: ${String(rawInput)} has no supported ${resolvedTagName ?? 'target'} prop`,
+                );
               }
               styleDiagnostics.push({
                 ruleId: 'spinnaker/no-hardcoded-style-values',
@@ -626,6 +669,28 @@ function inspectAndCollectEdits(
               });
             } else {
               hasUnmappedProp = true;
+              unmappedStyleKeys.push(keyName || 'expression');
+              const literalValue =
+                strVal !== null
+                  ? strVal
+                  : numVal !== null
+                    ? String(numVal)
+                    : valNode.type === 'BooleanLiteral'
+                      ? String(Boolean(valNode.value))
+                      : null;
+              if (keyName && literalValue !== null) {
+                unsupportedPropReasons.push(
+                  `${keyName}: ${literalValue} has no supported ${resolvedTagName ?? 'target'} prop`,
+                );
+              } else if (keyName) {
+                unsupportedPropReasons.push(
+                  `${keyName} has no supported ${resolvedTagName ?? 'target'} prop`,
+                );
+              } else {
+                unsupportedPropReasons.push(
+                  `dynamic style property has no supported ${resolvedTagName ?? 'target'} prop`,
+                );
+              }
             }
           }
 
@@ -651,6 +716,14 @@ function inspectAndCollectEdits(
             hasMappedReplacement &&
             duplicateStyleProps.size === 0;
 
+          if (!isSafeStyleAttribute) {
+            styleBlockingDetails = {
+              approximateValues: [...new Set(approximateReasons)],
+              unsupportedProps: [...new Set(unsupportedPropReasons)],
+              dynamicStyle: false,
+            };
+          }
+
           if (isSafeStyleAttribute && elementStyleColor && resolvedTagName === 'Text') {
             safeStyleColorToken = elementStyleColor;
           }
@@ -660,11 +733,21 @@ function inspectAndCollectEdits(
               ? `Cannot emit duplicate prop(s) already declared on element: ${[...duplicateStyleProps].join(', ')}. Review manually.`
               : null;
 
+          const uniqueUnmappedKeys = [...new Set(unmappedStyleKeys)];
+          const unmappedStyleNote =
+            !isSafeStyleAttribute && uniqueUnmappedKeys.length > 0 && duplicateStyleProps.size === 0
+              ? `Unmapped style property (${uniqueUnmappedKeys.join(', ')}) also prevents safe automatic removal of style.`
+              : null;
+
           for (const styleDiag of styleDiagnostics) {
             const diagIndex = pendingDiagnostics.length;
             pendingDiagnostics.push({
               ...styleDiag,
-              suggestion: duplicateNote ?? styleDiag.suggestion,
+              suggestion:
+                duplicateNote ??
+                (unmappedStyleNote
+                  ? `${styleDiag.suggestion} ${unmappedStyleNote}`
+                  : styleDiag.suggestion),
               fixSafety: isSafeStyleAttribute ? 'safe' : 'review-required',
             });
             if (isSafeStyleAttribute) {
@@ -696,6 +779,12 @@ function inspectAndCollectEdits(
               );
             }
           }
+        } else {
+          styleBlockingDetails = {
+            approximateValues: [],
+            unsupportedProps: [],
+            dynamicStyle: true,
+          };
         }
       }
 
@@ -802,6 +891,20 @@ function inspectAndCollectEdits(
       const isSafeRawDomRewrite =
         !hasSpreadAttr && unsupportedRemainingAttrs.length === 0 && !hasExtraPropConflict;
 
+      const uniqueUnsupportedAttrs = [...new Set(unsupportedRemainingAttrs)];
+      const activeStyleDetails = uniqueUnsupportedAttrs.includes('style')
+        ? styleBlockingDetails
+        : null;
+      const otherUnsupportedAttrs = uniqueUnsupportedAttrs.filter((name) => name !== 'style');
+      const styleReasons = activeStyleDetails
+        ? [...activeStyleDetails.approximateValues, ...activeStyleDetails.unsupportedProps]
+        : [];
+      const styleClause = activeStyleDetails
+        ? activeStyleDetails.dynamicStyle || styleReasons.length === 0
+          ? `inline styles cannot be statically mapped to supported ${targetTag} props`
+          : `inline styles cannot be mapped safely (${styleReasons.join('; ')})`
+        : null;
+
       if (isSafeRawDomRewrite) {
         safeEdits.push(...elementCandidateSafeEdits);
       } else {
@@ -809,14 +912,18 @@ function inspectAndCollectEdits(
           ? 'JSX spread attributes'
           : hasExtraPropConflict
             ? 'conflicting existing Text prop(s)'
-            : `unsupported attribute(s): ${[...new Set(unsupportedRemainingAttrs)].join(', ')}`;
+            : styleClause
+              ? otherUnsupportedAttrs.length > 0
+                ? `unsupported attribute(s) (${otherUnsupportedAttrs.join(', ')}) and ${styleClause}`
+                : styleClause
+              : `unsupported attribute(s): ${uniqueUnsupportedAttrs.join(', ')}`;
         for (const diagIndex of candidateSafeDiagIndices) {
           const existingDiag = pendingDiagnostics[diagIndex];
           if (!existingDiag) continue;
           pendingDiagnostics[diagIndex] = {
             ...existingDiag,
             fixSafety: 'review-required',
-            suggestion: `Cannot apply automatically because <${tagName}> cannot be safely converted to <${targetTag}> with ${blockReason}.`,
+            suggestion: `Cannot apply automatically because <${tagName}> cannot be safely converted to <${targetTag}>: ${blockReason}.`,
           };
         }
       }
@@ -827,7 +934,11 @@ function inspectAndCollectEdits(
           ? `Cannot safely convert <${tagName}> to <${targetTag}> because JSX spread attributes cannot be verified statically; migrate manually.`
           : hasExtraPropConflict
             ? `Cannot safely convert <${tagName}> to <${targetTag}> because existing props conflict with generated attributes; migrate manually.`
-            : `Cannot safely convert <${tagName}> to <${targetTag}> while unsupported attribute(s) remain: ${[...new Set(unsupportedRemainingAttrs)].join(', ')}.`;
+            : styleClause
+              ? otherUnsupportedAttrs.length === 0
+                ? `Cannot safely convert <${tagName}> to <${targetTag}>: ${styleClause}. Removing these styles would change the component's appearance.`
+                : `Cannot safely convert <${tagName}> to <${targetTag}>: unsupported attribute(s) remain (${otherUnsupportedAttrs.join(', ')}), and ${styleClause}. Removing these styles would change the component's appearance.`
+              : `Cannot safely convert <${tagName}> to <${targetTag}> while unsupported attribute(s) remain: ${uniqueUnsupportedAttrs.join(', ')}.`;
 
       pendingDiagnostics.push({
         ruleId: 'spinnaker/no-raw-dom-primitives',
