@@ -1,7 +1,32 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
+async function waitForSettledTransitions(page: Page) {
+  await page.evaluate(async () => {
+    const nextFrame = () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+
+    // Flush two animation frames so any CSS transition triggered by the preceding action starts.
+    await nextFrame();
+    await nextFrame();
+
+    const finiteAnimations = document.getAnimations().filter((animation) => {
+      const timing = animation.effect?.getComputedTiming();
+      return typeof timing?.endTime === 'number' && Number.isFinite(timing.endTime);
+    });
+
+    if (finiteAnimations.length > 0) {
+      await Promise.allSettled(finiteAnimations.map((animation) => animation.finished));
+      // Wait one additional frame so computed styles reflect the settled end state.
+      await nextFrame();
+    }
+  });
+}
+
 async function assertWcagAaaClean(page: Page, contextLabel: string) {
+  await waitForSettledTransitions(page);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag2aaa', 'wcag21a', 'wcag21aa', 'wcag21aaa', 'wcag22aa'])
     .analyze();
@@ -181,6 +206,7 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
     const textAccentBtn = page.getByRole('button', { name: 'text.accent', exact: true });
     await page.getByRole('button', { name: 'merchant-checkout' }).click();
     await textAccentBtn.click();
+    await expect(textAccentBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('relationship-peer')).toHaveCount(4);
     await expect(relationPanel).toContainText('text.success');
     await assertWcagAaaClean(page, 'Tab 1 Color Explorer relationship selected (Desktop)');
