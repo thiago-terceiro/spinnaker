@@ -2,14 +2,14 @@ import { SpinnakerThemeProvider } from '@spinnaker/tokens/react';
 import { Badge, Box, Inline, Stack, Text } from '@spinnaker/ui';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { I18nProvider, type SupportedLocale, useI18n } from './i18n/I18nContext.js';
-import { BenchmarksLinterTab } from './tabs/BenchmarksLinterTab.js';
 import { ColorExplorerTab } from './tabs/ColorExplorerTab.js';
 import { CommentAnchoringTab } from './tabs/CommentAnchoringTab.js';
+import { ComponentAnalyzerTab } from './tabs/ComponentAnalyzerTab.js';
 import { McpSkillExplorerTab } from './tabs/McpSkillExplorerTab.js';
 import { SteeringSandboxTab } from './tabs/SteeringSandboxTab.js';
 import { SubtreeMigratorTab } from './tabs/SubtreeMigratorTab.js';
 
-type TabId = 'colors' | 'steering' | 'subtree' | 'anchoring' | 'mcp' | 'benchmarks';
+type TabId = 'colors' | 'steering' | 'subtree' | 'anchoring' | 'mcp' | 'analyzer';
 
 const LOCALES: readonly { code: SupportedLocale; label: string; ariaLabel: string }[] = [
   { code: 'en', label: 'EN', ariaLabel: 'EN English' },
@@ -28,7 +28,7 @@ function WorkbenchShell() {
     { id: 'subtree', title: t('tab2Title') },
     { id: 'anchoring', title: t('tab3Title') },
     { id: 'mcp', title: t('tab4Title') },
-    { id: 'benchmarks', title: t('tab5Title') },
+    { id: 'analyzer', title: t('tab5Title') },
   ];
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
@@ -126,7 +126,7 @@ function WorkbenchShell() {
             {activeTab === 'subtree' ? <SubtreeMigratorTab /> : null}
             {activeTab === 'anchoring' ? <CommentAnchoringTab /> : null}
             {activeTab === 'mcp' ? <McpSkillExplorerTab /> : null}
-            {activeTab === 'benchmarks' ? <BenchmarksLinterTab /> : null}
+            {activeTab === 'analyzer' ? <ComponentAnalyzerTab /> : null}
           </Box>
         </main>
       </div>

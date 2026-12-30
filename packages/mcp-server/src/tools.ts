@@ -20,6 +20,7 @@ export const resolveThemeTokensInputSchema = z.object({
 
 export const verifyUiSnippetInputSchema = z.object({
   jsxCode: z.string().min(1, 'jsxCode is required'),
+  filePath: z.string().min(1).optional(),
 });
 
 export type SpinnakerToolName =
@@ -65,5 +66,5 @@ export function executeResolveThemeTokens(input: z.infer<typeof resolveThemeToke
 }
 
 export function executeVerifyUiSnippet(input: z.infer<typeof verifyUiSnippetInputSchema>) {
-  return verifyUiSnippet(input.jsxCode);
+  return verifyUiSnippet(input.jsxCode, { filePath: input.filePath });
 }

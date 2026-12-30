@@ -289,11 +289,70 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
     );
     await assertWcagAaaClean(page, 'Tab 5 (Desktop)');
 
-    // Tab 6: Benchmarks & AST Linter Sandbox
-    await page.getByRole('tab', { name: /6\. Benchmarks/i }).click();
-    await expect(page.getByText('3 Blocking Violation(s)')).toBeVisible();
-    await page.getByRole('button', { name: 'Apply Deterministic Autofix' }).click();
-    await expect(page.getByText('0 Violations · Passed')).toBeVisible();
+    // Tab 6: Component Analyzer (AST analysis + safe autofixes)
+    const tab6 = page.getByRole('tab', { name: /6\. Component Analyzer/i });
+    await tab6.click();
+    await expect(page.getByRole('heading', { name: 'Component Analyzer' })).toBeVisible();
+    await expect(tab6).toHaveCSS('background-color', 'rgb(30, 58, 138)');
+
+    const rawSampleBtn = page.getByRole('button', {
+      name: /Raw HTML Primitives CheckoutSummaryCard\.tsx/,
+    });
+    const stylesSampleBtn = page.getByRole('button', {
+      name: /Hardcoded Styles SettlementBanner\.tsx/,
+    });
+
+    await expect(rawSampleBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Not analyzed', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apply Safe Fixes' })).toBeDisabled();
+
+    // Analyze default CheckoutSummaryCard
+    await page.getByRole('button', { name: 'Run Analysis' }).click();
+    await expect(page.getByText('5 Safe autofix', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 Review required', { exact: true })).toBeVisible();
+
+    // Switch to SettlementBanner without auto-running analysis
+    await stylesSampleBtn.click();
+    await expect(page.getByText('Not analyzed', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Run Analysis' }).click();
+    await expect(page.getByText('5 Diagnostic(s)', { exact: true })).toBeVisible();
+    await expect(page.getByText('3 Safe autofix', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 Review required', { exact: true })).toBeVisible();
+    await expect(page.getByText(/color #635bff has no exact semantic token match/)).toBeVisible();
+    await expect(page.getByText(/fontWeight: 700 has no supported Text prop/)).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Before and after safe autofix line diff' }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Apply Safe Fixes' }).click();
+    await expect(page.getByText('2 Diagnostic(s)', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 Review required', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reset Component' }).click();
+    await expect(page.getByText('Not analyzed', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apply Safe Fixes' })).toBeDisabled();
+
+    // Switching back to CheckoutSummaryCard restores its saved analysis result
+    await rawSampleBtn.click();
+    await expect(page.getByText('5 Safe autofix', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 Review required', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: /Financial Formatting InvoiceRow\.tsx/ }).click();
+    await expect(page.getByText('Not analyzed', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Run Analysis' }).click();
+    await expect(page.getByText('3 Diagnostic(s)', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 Safe autofix', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apply Safe Fixes' })).toBeDisabled();
+
+    const compliantBtn = page.getByRole('button', {
+      name: /Compliant Component VerifiedPayoutCard\.tsx/,
+    });
+    await compliantBtn.click();
+    await expect(compliantBtn).toHaveCSS('background-color', 'rgb(30, 58, 138)');
+    await expect(page.getByText('Not analyzed', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Run Analysis' }).click();
+    await expect(page.getByText('0 Violations · Verified', { exact: true })).toBeVisible();
     await assertWcagAaaClean(page, 'Tab 6 (Desktop)');
 
     expect(consoleErrors).toEqual([]);
@@ -319,5 +378,53 @@ test.describe('Spinnaker Workbench E2E & WCAG AAA Gate', () => {
     }
 
     await assertWcagAaaClean(page, 'Mobile 390px');
+  });
+
+  test('keeps horizontal layout alignment stable when vertical scrollbar toggles', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1050 });
+    await page.goto('/');
+
+    // Tab 6 idle fits inside 1050px viewport height without vertical overflow.
+    await page.getByRole('tab', { name: /6\. Component Analyzer/i }).click();
+    await expect(page.getByRole('heading', { name: 'Component Analyzer' })).toBeVisible();
+
+    const shortMetrics = await page.evaluate(() => {
+      const container = document.querySelector('.wb-container');
+      const rect = container?.getBoundingClientRect();
+      return {
+        scrollbarGutter: getComputedStyle(document.documentElement).scrollbarGutter,
+        clientWidth: document.documentElement.clientWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+        left: rect?.left ?? -1,
+        width: rect?.width ?? -1,
+      };
+    });
+
+    expect(shortMetrics.scrollbarGutter).toBe('stable');
+    expect(shortMetrics.scrollHeight).toBeLessThanOrEqual(shortMetrics.innerHeight);
+
+    // Trigger vertical overflow by analyzing SettlementBanner or switching to Color Explorer.
+    await page.getByRole('tab', { name: /1\. Color Explorer/i }).click();
+    await expect(page.getByRole('heading', { name: 'Color Explorer' })).toBeVisible();
+
+    const tallMetrics = await page.evaluate(() => {
+      const container = document.querySelector('.wb-container');
+      const rect = container?.getBoundingClientRect();
+      return {
+        clientWidth: document.documentElement.clientWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+        left: rect?.left ?? -1,
+        width: rect?.width ?? -1,
+      };
+    });
+
+    expect(tallMetrics.scrollHeight).toBeGreaterThan(tallMetrics.innerHeight);
+    expect(tallMetrics.clientWidth).toBe(shortMetrics.clientWidth);
+    expect(tallMetrics.left).toBe(shortMetrics.left);
+    expect(tallMetrics.width).toBe(shortMetrics.width);
   });
 });
