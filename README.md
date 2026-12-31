@@ -1,88 +1,101 @@
 # Spinnaker
 
-> **Status:** Actively in Development — building ticket by ticket.
+[![CI](https://github.com/thiago-terceiro/spinnaker/actions/workflows/ci.yml/badge.svg)](https://github.com/thiago-terceiro/spinnaker/actions/workflows/ci.yml)
 
-**Spinnaker** is a monorepo engineering platform combining an **Agent-Native Design System**, a **Model Context Protocol (MCP) Contract Server**, a **Hard-Steer AST Static Analysis Suite**, and an **Interactive Verification Workbench** for high-craft financial interfaces.
+**Spinnaker** is a TypeScript monorepo combining an **Agent-Native Design System**, a **Model Context Protocol (MCP) Contract Server**, a **Hard-Steer AST Static Analysis Suite**, and an **Interactive 6-Tab Verification Workbench** for financial interfaces.
+
+- **Target Live Demo (GitHub Pages):** `https://thiago-terceiro.github.io/spinnaker/` *(pending initial Pages activation in repository settings and post-merge live verification)*
+- **CI Workflow:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`verify` -> `deploy` on pushes to `main`)
 
 ---
 
 ## Why Spinnaker Exists
 
-Automated coding assistants frequently produce fragile UI code: raw `<div>` and `<span>` soup, arbitrary inline styles and utility classes, unbranded floating-point arithmetic on monetary values, and missing WAI-ARIA keyboard/focus semantics.
+Automated coding assistants often generate fragile UI code: raw `<div>` and `<span>` markup, hardcoded style literals, floating-point monetary arithmetic, and missing keyboard/focus semantics. Spinnaker encodes design-system standards as a machine-readable contract and deterministic verification pipeline:
 
-Spinnaker addresses this by treating a Design System not merely as a component library, but as a **machine-readable contract and deterministic verification harness**:
-
-- **Zero-Runtime-Overhead Tokens:** Semantic design tokens compile to static CSS custom properties with strict Content Security Policy (CSP) safety and local subtree scoping.
-- **Progressive Disclosure Context:** Lightweight skill routing loads only the component and accessibility contracts relevant to the active task, reducing prompt token footprint compared to monolithic instructions.
-- **Deterministic AST Hard Steers:** Compiler-grade lint rules with automatic AST fixes reject raw DOM primitives, hardcoded style literals, and bare financial floats before code reaches review.
-- **Contract-First Tooling:** An MCP server exposes compact manifests, TypeScript prop schemas, accessibility invariants, and live snippet verification over structured JSON-RPC.
+- **Token-Driven Styling & Subtree Scoping:** Semantic tokens compile to static CSS custom properties with `<SpinnakerThemeProvider mode="subtree">` isolation across three themes (`modern-ledger`, `classic-compat`, `merchant-checkout`).
+- **Deterministic AST Hard Steers:** `@spinnaker/eslint-plugin` flags raw DOM primitives, hardcoded style values, and bare financial numbers with safe, structured autofixes runnable both in ESLint and directly in the browser.
+- **Contract-First MCP Interface:** `@spinnaker/mcp-server` exposes four Zod-validated tools over stdio (`spinnaker-mcp`) and via an in-browser JSON-RPC client for the Workbench.
+- **Automated Accessibility & Localization:** WCAG 2.1/2.2 Level AAA assertions via Axe-Core in Playwright (`>= 44x44px` hit targets, `>= 7.0:1` contrast targets on tested pairs, keyboard operability) and full `en` / `pt-BR` / `es` catalogs (`132` keys each).
 
 ---
 
-## Planned Monorepo Architecture
+## Monorepo Architecture
 
 ```text
 spinnaker/
 ├── packages/
-│   ├── tokens/         # @spinnaker/tokens — Semantic token engine & subtree theming
-│   ├── ui/             # @spinnaker/ui — Composable React + TypeScript primitives & financial widgets
-│   ├── eslint-plugin/  # @spinnaker/eslint-plugin — Hard-steer AST rules & deterministic autofixes
-│   └── mcp-server/     # @spinnaker/mcp-server — MCP contract server & in-browser simulator
+│   ├── tokens/         # @spinnaker/tokens — Semantic tokens, contrast utils & subtree provider
+│   ├── ui/             # @spinnaker/ui — Primitives, financial widgets, minor-unit types & Storybook
+│   ├── eslint-plugin/  # @spinnaker/eslint-plugin — AST hard-steer rules & browser verifier
+│   └── mcp-server/     # @spinnaker/mcp-server — MCP stdio contract server & browser JSON-RPC client
 ├── apps/
-│   └── workbench/      # @spinnaker/workbench — Interactive 5-module verification studio
-└── skills/             # Progressive-disclosure skill router & reference specifications
+│   └── workbench/      # @spinnaker/workbench — 6-tab interactive verification studio (static Vite SPA)
+└── skills/             # Progressive-disclosure UI skill router & reference specs
 ```
 
-### 1. `@spinnaker/tokens` — Semantic Design Token Engine & Subtree Theming
-- Semantic scales for color, spacing, typography, elevation, keylines, radii, and responsive fractional widths.
-- **WCAG 2.2 Level AAA Contrast:** Every semantic text/surface pair across all themes targets `>= 7.0:1` normal text contrast.
-- **Local Subtree Theming:** `<SpinnakerThemeProvider mode="subtree" theme="modern-ledger | classic-compat | merchant-checkout">` scopes resolved CSS custom properties via `data-spinnaker-theme` attributes without global CSS leakage or runtime `<style>` injection.
+---
 
-### 2. `@spinnaker/ui` — Strict Financial Primitives & Components
-- **Zero-HTML-Leakage Layout Primitives:** `<Box>`, `<Stack>`, `<Inline>`, `<Text>`, `<Button>`, and `<Badge>` accept strictly typed token props (`padding`, `gap`, `backgroundColor`, `keyline`, `alignY`, fractional `width`) so product views avoid raw `<div>`, `<span>`, or `<button>` elements.
-- **Type-Safe Financial Arithmetic:** Branded minor-unit integer types (`CurrencyAmount` and `BasisPoints`) prevent IEEE-754 floating-point drift on monetary amounts and basis-point deltas.
-- **High-Craft Financial Components:**
-  - `<MetricCard>` — KPI display with tabular numerals (`tabular-nums`), delta badges, and accessible inline SVG sparklines.
-  - `<TransactionTable>` — Keyboard-navigable ledger grid with deterministic empty states, loading skeletons, status badges (`succeeded`, `disputed`, `refunded`, `flagged`), and disambiguated row actions.
-  - `<ActionModal>` & `<FilterBar>` — Full WAI-ARIA dialog focus trapping, `Escape` dismissal, focus restoration, and `aria-pressed` filter groups.
+## Workbench Tabs (`@spinnaker/workbench`)
 
-### 3. `@spinnaker/eslint-plugin` — Hard-Steer Static Analysis Suite
-Blocking lint diagnostics paired with deterministic AST `--fix` transforms:
-- `spinnaker/no-raw-dom-primitives`: Flags raw `<div>`, `<span>`, and `<button>` in product views and rewrites them to `<Box>`, `<Inline>`/`<Text>`, or `<Button>`.
-- `spinnaker/no-hardcoded-style-values`: Blocks arbitrary hex colors, pixel literals, and unvalidated utility class strings, suggesting the nearest semantic token from `@spinnaker/tokens`.
-- `spinnaker/no-bare-financial-number`: Enforces typed `CurrencyAmount` and `BasisPoints` constructors over bare JavaScript `number` literals in financial props and currency displays.
-
-### 4. `@spinnaker/mcp-server` — Model Context Protocol Contract Server
-Exposes four focused, Zod-validated tools (over stdio and via an in-browser JSON-RPC simulator):
-- `spinnaker_list_components` — Compact manifest of available components and usage guidance.
-- `spinnaker_get_component_contract` — Exact TypeScript prop schema, WAI-ARIA invariants, and canonical Markdoc code examples + AST.
-- `spinnaker_resolve_theme_tokens` — Resolves semantic token aliases across `modern-ledger`, `classic-compat`, and `merchant-checkout`.
-- `spinnaker_verify_ui_snippet` — Executes the AST hard-steer verifier against JSX snippets and returns structured errors plus autofixed code.
-
-### 5. `@spinnaker/workbench` — Interactive Verification Studio
-A five-tab engineering studio built to test and demonstrate the full workflow:
-1. **Agent Steering Sandbox:** Side-by-side comparison of unsteered UI output vs. the progressive-skill + MCP + AST hard-steer pipeline.
-2. **Subtree Theming & Blueprint Migrator:** Simultaneous multi-theme rendering (`modern-ledger`, `classic-compat`, `merchant-checkout`) and a step-by-step code-driven migration runner.
-3. **Multi-Signal Comment Anchoring Engine:** Captures 7 structural, semantic, and text signals (`semanticLabel`, `stableId`, `textEvidence`, `domPath`, `listKey`, `surroundingState`, `isUniqueAtCreation`) so pinned design review comments re-resolve deterministically as `Attached`, `Needs Review`, or `Orphaned` across JSX rewrites.
-4. **Live MCP & Progressive Skill Explorer:** Inspects modular skill token footprints, Markdoc AST payloads, and live JSON-RPC 2.0 MCP tool calls.
-5. **Evaluation Benchmarks & AST Linter Sandbox:** Tracks pass rates, token cost, and accessibility scores across 12 UI tasks alongside a live JSX AST linter and autofix playground.
+1. **Color Explorer** — Inspects all `24` semantic color tokens across `modern-ledger`, `classic-compat`, and `merchant-checkout` by reading live `getComputedStyle` CSS custom properties inside an isolated subtree, grouping duplicate computed colors, and mapping token relationships.
+2. **Agent Steering Sandbox** — Side-by-side view of an unsteered snippet vs. contract-guided `@spinnaker/ui` financial widgets (`<MetricCard>`, `<FilterBar>`, `<TransactionTable>`, `<ActionModal>`), wired to live MCP contract lookups and AST verification.
+3. **Subtree Theming & Blueprint Migrator** — Renders `classic-compat` and `merchant-checkout` subtrees side by side inside a `modern-ledger` shell alongside a step-by-step migration blueprint runner.
+4. **Multi-Signal Comment Anchoring** — Pins review comments onto rendered widgets with 7 captured structural/semantic signals and resolves them deterministically (`Attached`, `Needs Review`, `Orphaned`) across sample rewrites, including an orphaned triage drawer.
+5. **Live MCP & Progressive Skill Explorer** — Interactive progressive-disclosure skill loader, component contract viewer, and in-browser JSON-RPC 2.0 client calling all four MCP tools.
+6. **Component Analyzer** — Live browser AST playground powered by `@spinnaker/eslint-plugin/browser` with four built-in sample components, diagnostic safety badges (`Safe autofix` vs. `Review required`), unified before/after line diffs, and one-click safe autofix application.
 
 ---
 
-## Engineering Standards
+## Quickstart & Local Verification
 
-- **Type Safety:** Strict TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`) across every package and application.
-- **Accessibility:** WCAG 2.1 / 2.2 Level AAA targets (`44x44px` minimum interactive hit targets, `>= 7.0:1` normal text contrast, Label in Name compliance, full keyboard navigation, and automated Axe-Core verification).
-- **Internationalization:** Full localization parity across English (`en`), Brazilian Portuguese (`pt-BR`), and Spanish (`es`) using `Intl` formatting.
-- **Verification:** Isolated Storybook stories with accessibility checks, Vitest unit suites, ESLint `RuleTester` specs, and Playwright end-to-end tests across desktop and mobile viewports.
+Requires **Node.js `>= 22.0.0`** and **pnpm `12.21.0`** (declared in `package.json#packageManager`).
+
+```bash
+# Install workspace dependencies
+pnpm install --frozen-lockfile
+
+# Start the Workbench dev server (http://localhost:5173)
+pnpm run dev
+
+# Full verification suite (mirrors GitHub Actions CI)
+pnpm run lint          # Biome lint & format check (LF line endings)
+pnpm run typecheck     # Strict TypeScript check across all packages
+pnpm run build         # Turborepo build (packages + static Workbench SPA)
+pnpm run test          # Vitest unit tests (54 tests across 10 files)
+pnpm run test:e2e      # Playwright + Axe-Core WCAG AAA E2E suite (3 tests)
+```
+
+To build and preview the Workbench under a GitHub Pages project subpath locally:
+
+```bash
+VITE_BASE_PATH=/spinnaker/ pnpm run build
+pnpm --filter @spinnaker/workbench exec vite preview --host 127.0.0.1 --port 4173
+# Open http://127.0.0.1:4173/spinnaker/
+```
 
 ---
 
-## Roadmap & Upcoming Tickets
+## Implementation Status & Honest Boundaries
 
-- [ ] Ticket 1: Monorepo workspace scaffolding, TypeScript & lint baseline, and progressive skill specs
-- [ ] Ticket 2: `@spinnaker/tokens` semantic palette, contrast verification, and CSP-safe subtree theming
-- [ ] Ticket 3: `@spinnaker/ui` primitives, integer financial types, financial components, and Storybook suite
-- [ ] Ticket 4: `@spinnaker/eslint-plugin` AST hard-steer rules, autofix engine, and `RuleTester` coverage
-- [ ] Ticket 5: `@spinnaker/mcp-server` Zod-validated MCP tools and browser JSON-RPC client
-- [ ] Ticket 6: `@spinnaker/workbench` 5-tab verification studio, i18n catalogs, and Playwright + Axe-Core AAA E2E gate
+### Implemented & CI-Verified
+- All 4 workspace packages (`@spinnaker/tokens`, `@spinnaker/ui`, `@spinnaker/eslint-plugin`, `@spinnaker/mcp-server`) and the 6-tab static `@spinnaker/workbench` SPA.
+- GitHub Actions `verify` job (`ubuntu-latest`, Node 22, `pnpm@12.21.0`): Biome lint (`90` files), strict `tsc`, Turborepo build, `54` Vitest unit tests, and `3` Playwright + Axe-Core WCAG AAA E2E tests (with finite CSS transition settling before Axe audits).
+- Static GitHub Pages deployment job (`deploy`, gated on `needs: verify`, `push` to `main` only) using `VITE_BASE_PATH` from `actions/configure-pages@v5`, subpath asset checks, and official Pages actions (`configure-pages@v5`, `upload-pages-artifact@v5`, `deploy-pages@v4`).
+- Full `en`, `pt-BR`, and `es` localization parity (`132` keys per locale) and zero-backend runtime (no remote API calls, no analytics/telemetry, and `spinnaker-mcp` stdio transport is excluded from browser bundles).
+
+### Simulated / Static Demo Boundaries
+- **Tab 3 (Blueprint Migrator):** The step-by-step migration animation is a deterministic `220ms` client-side simulation, not a live repository rewrite runner.
+- **Tab 4 (Comment Anchoring):** Rewrite scenarios use fixed sample fixtures persisted locally in `localStorage` (`spinnaker-comments`, alongside locale preference `spinnaker-locale`).
+- **Tab 5 (MCP Explorer):** Uses the in-browser `SpinnakerMcpBrowserClient` JSON-RPC simulator; the real `spinnaker-mcp` stdio binary is for local Node/agent integration and is never deployed as a remote network service.
+- **Static Hosting Headers:** GitHub Pages cannot serve custom HTTP response headers such as strict CSP policies.
+
+### Planned Backlog (`SPK-02`–`SPK-09`)
+- `SPK-05` (*Urgent*): MCP boundary hardening and contract integrity (allowlisted component lookup, JSX/AST bounds, stdio integration tests).
+- `SPK-02`: Single-source token architecture and deterministic CSS generation.
+- `SPK-03`: `ActionModal` focus/lifecycle and `TransactionTable` keyboard navigation hardening.
+- `SPK-04`: Shared browser-compatible AST analysis core across ESTree and Babel adapters.
+- `SPK-06`: Real DOM comment anchoring replacing fixture-driven extraction.
+- `SPK-07`: Deterministic offline evaluation and benchmark harness.
+- `SPK-08`: Workbench dogfooding, real migration integrations, and bundle code-splitting.
+- `SPK-09`: Runtime `localStorage` schema validation, `ErrorBoundary`, full localization audit, and CSP header strategy.
