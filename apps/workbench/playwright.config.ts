@@ -9,6 +9,7 @@ const viteBin = path.join(path.dirname(vitePkgPath), 'bin', 'vite.js');
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
+  timeout: 60000,
   retries: 1,
   reporter: 'list',
   use: {
