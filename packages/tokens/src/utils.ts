@@ -1,17 +1,191 @@
 import {
   COLOR_CSS_VAR_MAP,
   ELEVATION_TOKENS,
+  type ElevationToken,
+  FONT_CSS_VAR_MAP,
+  type FontFamilyToken,
   KEYLINE_TOKENS,
   RADIUS_TOKENS,
+  type RadiusToken,
   type SemanticColorToken,
   SPACING_TOKENS,
+  SPINNAKER_THEMES,
   type SpacingToken,
   type SpinnakerThemeName,
+  THEME_FONT_FAMILIES,
   THEME_PALETTES,
   type TokenCategory,
   TYPOGRAPHY_TOKENS,
   WIDTH_FRACTION_TOKENS,
 } from './tokens.js';
+
+export interface TokenRegistryInput {
+  themes: readonly string[];
+  palettes: Record<string, Record<string, string>>;
+  colorCssVarMap: Record<string, string>;
+  fontFamilies: Record<string, Record<string, string>>;
+  fontCssVarMap: Record<string, string>;
+  spacing: Record<string, string>;
+  radius: Record<string, string>;
+  elevation: Record<string, string>;
+}
+
+export interface TokenValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export const DEFAULT_TOKEN_REGISTRY: TokenRegistryInput = {
+  themes: SPINNAKER_THEMES,
+  palettes: THEME_PALETTES as Record<SpinnakerThemeName, Record<SemanticColorToken, string>>,
+  colorCssVarMap: COLOR_CSS_VAR_MAP as Record<SemanticColorToken, string>,
+  fontFamilies: THEME_FONT_FAMILIES as unknown as Record<
+    SpinnakerThemeName,
+    Record<FontFamilyToken, string>
+  >,
+  fontCssVarMap: FONT_CSS_VAR_MAP as Record<FontFamilyToken, string>,
+  spacing: SPACING_TOKENS as Record<SpacingToken, string>,
+  radius: RADIUS_TOKENS as Record<RadiusToken, string>,
+  elevation: ELEVATION_TOKENS as Record<ElevationToken, string>,
+};
+
+const CSS_VAR_NAME_REGEX = /^--sp-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const STRICT_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+const SPACING_KEY_REGEX = /^space\.[0-9]+$/;
+const RADIUS_KEY_REGEX = /^radius\.[a-z0-9]+$/;
+const ELEVATION_KEY_REGEX = /^elevation\.[a-z0-9]+$/;
+const PX_VALUE_REGEX = /^\d+(?:\.\d+)?px$/;
+const FORBIDDEN_CSS_VALUE_CHARS = /[;{}]/;
+
+function validateExactKeys(
+  label: string,
+  actualKeys: readonly string[],
+  expectedKeys: readonly string[],
+  errors: string[],
+): void {
+  const actualSet = new Set(actualKeys);
+  const expectedSet = new Set(expectedKeys);
+  for (const key of expectedKeys) {
+    if (!actualSet.has(key)) {
+      errors.push(`${label}: missing required token "${key}"`);
+    }
+  }
+  for (const key of actualKeys) {
+    if (!expectedSet.has(key)) {
+      errors.push(`${label}: unexpected token "${key}"`);
+    }
+  }
+}
+
+export function validateTokenRegistry(
+  registry: TokenRegistryInput = DEFAULT_TOKEN_REGISTRY,
+): TokenValidationResult {
+  const errors: string[] = [];
+
+  if (registry.themes.length === 0) {
+    errors.push('themes: must define at least one theme');
+  }
+
+  const themeSet = new Set<string>();
+  for (const theme of registry.themes) {
+    if (!theme.trim() || FORBIDDEN_CSS_VALUE_CHARS.test(theme)) {
+      errors.push(`themes: invalid theme name "${theme}"`);
+    }
+    if (themeSet.has(theme)) {
+      errors.push(`themes: duplicate theme "${theme}"`);
+    }
+    themeSet.add(theme);
+  }
+
+  const seenCssVars = new Set<string>();
+  for (const [label, cssVarMap] of [
+    ['colorCssVarMap', registry.colorCssVarMap],
+    ['fontCssVarMap', registry.fontCssVarMap],
+  ] as const) {
+    const entries = Object.entries(cssVarMap);
+    if (entries.length === 0) {
+      errors.push(`${label}: must define at least one CSS variable mapping`);
+    }
+    for (const [token, cssVar] of entries) {
+      if (!CSS_VAR_NAME_REGEX.test(cssVar)) {
+        errors.push(`${label}.${token}: invalid CSS custom property name "${cssVar}"`);
+      }
+      if (seenCssVars.has(cssVar)) {
+        errors.push(`${label}.${token}: duplicate CSS custom property "${cssVar}"`);
+      }
+      seenCssVars.add(cssVar);
+    }
+  }
+
+  const expectedColorKeys = Object.keys(registry.colorCssVarMap);
+  const expectedFontKeys = Object.keys(registry.fontCssVarMap);
+
+  for (const extraTheme of Object.keys(registry.palettes)) {
+    if (!themeSet.has(extraTheme)) {
+      errors.push(`palettes: unexpected theme "${extraTheme}"`);
+    }
+  }
+  for (const extraTheme of Object.keys(registry.fontFamilies)) {
+    if (!themeSet.has(extraTheme)) {
+      errors.push(`fontFamilies: unexpected theme "${extraTheme}"`);
+    }
+  }
+
+  for (const theme of themeSet) {
+    const palette = registry.palettes[theme];
+    if (!palette) {
+      errors.push(`palettes: missing palette for theme "${theme}"`);
+    } else {
+      validateExactKeys(`palettes.${theme}`, Object.keys(palette), expectedColorKeys, errors);
+      for (const [token, hex] of Object.entries(palette)) {
+        if (!STRICT_HEX_COLOR_REGEX.test(hex)) {
+          errors.push(`palettes.${theme}.${token}: invalid 6-digit hex color "${hex}"`);
+        }
+      }
+    }
+
+    const fonts = registry.fontFamilies[theme];
+    if (!fonts) {
+      errors.push(`fontFamilies: missing font definitions for theme "${theme}"`);
+    } else {
+      validateExactKeys(`fontFamilies.${theme}`, Object.keys(fonts), expectedFontKeys, errors);
+      for (const [token, value] of Object.entries(fonts)) {
+        if (!value.trim() || FORBIDDEN_CSS_VALUE_CHARS.test(value)) {
+          errors.push(`fontFamilies.${theme}.${token}: invalid font-family value "${value}"`);
+        }
+      }
+    }
+  }
+
+  for (const [token, value] of Object.entries(registry.spacing)) {
+    if (!SPACING_KEY_REGEX.test(token)) {
+      errors.push(`spacing: invalid token key "${token}"`);
+    }
+    if (!PX_VALUE_REGEX.test(value)) {
+      errors.push(`spacing.${token}: invalid px value "${value}"`);
+    }
+  }
+
+  for (const [token, value] of Object.entries(registry.radius)) {
+    if (!RADIUS_KEY_REGEX.test(token)) {
+      errors.push(`radius: invalid token key "${token}"`);
+    }
+    if (!PX_VALUE_REGEX.test(value)) {
+      errors.push(`radius.${token}: invalid px value "${value}"`);
+    }
+  }
+
+  for (const [token, value] of Object.entries(registry.elevation)) {
+    if (!ELEVATION_KEY_REGEX.test(token)) {
+      errors.push(`elevation: invalid token key "${token}"`);
+    }
+    if (!value.trim() || FORBIDDEN_CSS_VALUE_CHARS.test(value)) {
+      errors.push(`elevation.${token}: invalid elevation value "${value}"`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
 
 export interface ResolvedThemeTokenBundle {
   theme: SpinnakerThemeName;

@@ -2,12 +2,18 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
   computeContrastRatio,
+  DEFAULT_TOKEN_REGISTRY,
+  FONT_CSS_VAR_MAP,
   findNearestColorToken,
   findNearestSpacingToken,
+  generateThemesCss,
   linearizeSrgbChannel,
   resolveThemeTokens,
   SPINNAKER_THEMES,
+  THEME_FONT_FAMILIES,
   THEME_PALETTES,
+  type TokenRegistryInput,
+  validateTokenRegistry,
 } from '../index.js';
 import { SpinnakerThemeProvider, useSpinnakerTheme } from '../react.js';
 
@@ -153,5 +159,91 @@ describe('@spinnaker/tokens', () => {
     expect(screen.getByTestId('outer-reader').textContent).toBe('modern-ledger:subtree');
     expect(screen.getByTestId('classic-reader').textContent).toBe('classic-compat:subtree');
     expect(screen.getByTestId('checkout-reader').textContent).toBe('merchant-checkout:subtree');
+  });
+
+  it('preserves canonical font-family tokens including IBM Plex Sans in classic-compat', () => {
+    expect(FONT_CSS_VAR_MAP).toEqual({
+      'font.sans': '--sp-font-sans',
+      'font.mono': '--sp-font-mono',
+    });
+    expect(THEME_FONT_FAMILIES['modern-ledger']['font.sans']).toBe(
+      '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    );
+    expect(THEME_FONT_FAMILIES['classic-compat']['font.sans']).toBe(
+      '"IBM Plex Sans", "Segoe UI", Roboto, sans-serif',
+    );
+    expect(THEME_FONT_FAMILIES['merchant-checkout']['font.sans']).toBe(
+      '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    );
+    for (const theme of SPINNAKER_THEMES) {
+      expect(THEME_FONT_FAMILIES[theme]['font.mono']).toBe(
+        '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      );
+    }
+  });
+
+  it('validates canonical token registry and rejects malformed or incomplete registries', () => {
+    expect(validateTokenRegistry(DEFAULT_TOKEN_REGISTRY)).toEqual({ valid: true, errors: [] });
+
+    const cloneRegistry = (): TokenRegistryInput => ({
+      themes: [...DEFAULT_TOKEN_REGISTRY.themes],
+      palettes: Object.fromEntries(
+        Object.entries(DEFAULT_TOKEN_REGISTRY.palettes).map(([theme, palette]) => [
+          theme,
+          { ...palette },
+        ]),
+      ),
+      colorCssVarMap: { ...DEFAULT_TOKEN_REGISTRY.colorCssVarMap },
+      fontFamilies: Object.fromEntries(
+        Object.entries(DEFAULT_TOKEN_REGISTRY.fontFamilies).map(([theme, fonts]) => [
+          theme,
+          { ...fonts },
+        ]),
+      ),
+      fontCssVarMap: { ...DEFAULT_TOKEN_REGISTRY.fontCssVarMap },
+      spacing: { ...DEFAULT_TOKEN_REGISTRY.spacing },
+      radius: { ...DEFAULT_TOKEN_REGISTRY.radius },
+      elevation: { ...DEFAULT_TOKEN_REGISTRY.elevation },
+    });
+
+    const badHex = cloneRegistry();
+    const modernPalette = badHex.palettes['modern-ledger'];
+    if (modernPalette) modernPalette['accent.primary'] = 'rgb(30, 58, 138)';
+    expect(validateTokenRegistry(badHex).valid).toBe(false);
+    expect(() => generateThemesCss(badHex)).toThrow(/invalid 6-digit hex color/);
+
+    const badCssVar = cloneRegistry();
+    badCssVar.colorCssVarMap['accent.primary'] = '--bad-prefix-accent';
+    expect(validateTokenRegistry(badCssVar).valid).toBe(false);
+    expect(() => generateThemesCss(badCssVar)).toThrow(/invalid CSS custom property name/);
+
+    const badSpacing = cloneRegistry();
+    badSpacing.spacing['space.400'] = '1rem';
+    expect(validateTokenRegistry(badSpacing).valid).toBe(false);
+    expect(() => generateThemesCss(badSpacing)).toThrow(/invalid px value/);
+
+    const badRadius = cloneRegistry();
+    badRadius.radius['radius.md'] = 'auto';
+    expect(validateTokenRegistry(badRadius).valid).toBe(false);
+    expect(() => generateThemesCss(badRadius)).toThrow(/invalid px value/);
+
+    const missingThemePalette = cloneRegistry();
+    delete missingThemePalette.palettes['classic-compat'];
+    expect(validateTokenRegistry(missingThemePalette).valid).toBe(false);
+    expect(() => generateThemesCss(missingThemePalette)).toThrow(
+      /missing palette for theme "classic-compat"/,
+    );
+
+    const missingFont = cloneRegistry();
+    const checkoutFonts = missingFont.fontFamilies['merchant-checkout'];
+    if (checkoutFonts) delete checkoutFonts['font.sans'];
+    expect(validateTokenRegistry(missingFont).valid).toBe(false);
+    expect(() => generateThemesCss(missingFont)).toThrow(/missing required token "font\.sans"/);
+
+    const emptyFont = cloneRegistry();
+    const ledgerFonts = emptyFont.fontFamilies['modern-ledger'];
+    if (ledgerFonts) ledgerFonts['font.mono'] = '   ';
+    expect(validateTokenRegistry(emptyFont).valid).toBe(false);
+    expect(() => generateThemesCss(emptyFont)).toThrow(/invalid font-family value/);
   });
 });

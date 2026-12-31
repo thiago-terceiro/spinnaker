@@ -18,6 +18,8 @@
   },
   "scripts": {
     "build": "tsup src/index.ts src/react.ts --format esm --dts --clean --external react --external react-dom",
+    "generate:css": "pnpm run build && node scripts/generate-css.mjs",
+    "check:css": "pnpm run build && node scripts/generate-css.mjs --check",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "biome check src"

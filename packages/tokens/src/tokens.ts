@@ -62,6 +62,13 @@ export type WidthFractionToken = 'auto' | 'full' | '1/2' | '1/3' | '2/3' | '1/4'
 
 export type TypographyToken = 'display' | 'heading' | 'subheading' | 'body' | 'caption' | 'mono';
 
+export type FontFamilyToken = 'font.sans' | 'font.mono';
+
+export interface ThemeFontPalette {
+  'font.sans': string;
+  'font.mono': string;
+}
+
 export type TokenCategory =
   | 'color'
   | 'spacing'
@@ -312,4 +319,24 @@ export const COLOR_CSS_VAR_MAP: Record<SemanticColorToken, string> = {
   'border.focus': '--sp-border-focus',
   'border.accent': '--sp-border-accent',
   'border.danger': '--sp-border-danger',
+};
+
+export const THEME_FONT_FAMILIES: Record<SpinnakerThemeName, ThemeFontPalette> = {
+  'modern-ledger': {
+    'font.sans': '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    'font.mono': '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  },
+  'classic-compat': {
+    'font.sans': '"IBM Plex Sans", "Segoe UI", Roboto, sans-serif',
+    'font.mono': '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  },
+  'merchant-checkout': {
+    'font.sans': '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    'font.mono': '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  },
+};
+
+export const FONT_CSS_VAR_MAP: Record<FontFamilyToken, string> = {
+  'font.sans': '--sp-font-sans',
+  'font.mono': '--sp-font-mono',
 };
