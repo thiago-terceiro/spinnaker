@@ -1,13 +1,18 @@
 # Spinnaker — Agent-Native Design System & Verification Workbench
 
-> Spinnaker treats a financial Design System as a machine-readable contract, progressive-disclosure skill router, Model Context Protocol (MCP) server, AST hard-steer linter, and live verification workbench.
+> Spinnaker treats a financial Design System as a machine-readable contract, progressive-disclosure skill router, Model Context Protocol (MCP) server, AST hard-steer linter, and live 6-tab verification workbench.
+
+## Deployment
+- Static hosting target: GitHub Pages (`https://thiago-terceiro.github.io/spinnaker/`, pending initial Pages activation and post-merge live verification).
+- Subpath builds use `VITE_BASE_PATH` (default `/`); GitHub Actions `deploy` runs only after `verify` passes on `main`.
+- The `spinnaker-mcp` stdio server is local-only and is not bundled or exposed on the public static site.
 
 ## Architecture & Packages
-- `packages/tokens` (`@spinnaker/tokens`): Semantic token engine (`modern-ledger`, `classic-compat`, `merchant-checkout`), CSP-safe CSS custom properties, WCAG 2.2 AAA (>=7.0:1) color palette, and `<SpinnakerThemeProvider mode="subtree">`.
+- `packages/tokens` (`@spinnaker/tokens`): Semantic token engine (`modern-ledger`, `classic-compat`, `merchant-checkout`), CSP-safe CSS custom properties, WCAG 2.2 AAA (`>= 7.0:1` tested pairs) color palette, and `<SpinnakerThemeProvider mode="subtree">`.
 - `packages/ui` (`@spinnaker/ui`): Zero-HTML-leakage layout primitives (`<Box>`, `<Stack>`, `<Inline>`, `<Text>`, `<Button>`, `<Badge>`) and financial components (`<MetricCard>`, `<TransactionTable>`, `<ActionModal>`, `<FilterBar>`) backed by minor-unit integer `CurrencyAmount` & `BasisPoints`.
 - `packages/eslint-plugin` (`@spinnaker/eslint-plugin`): Hard-steer AST rules (`no-raw-dom-primitives`, `no-hardcoded-style-values`, `no-bare-financial-number`) with deterministic `--fix` transforms and browser-safe `verifyUiSnippet`.
-- `packages/mcp-server` (`@spinnaker/mcp-server`): MCP server (`@modelcontextprotocol/sdk` + `zod`) and browser JSON-RPC 2.0 client exposing `spinnaker_list_components`, `spinnaker_get_component_contract`, `spinnaker_resolve_theme_tokens`, and `spinnaker_verify_ui_snippet`.
-- `apps/workbench` (`@spinnaker/workbench`): Interactive 5-tab verification studio (Steering Sandbox, Subtree Migrator, Multi-Signal Comment Anchoring, MCP & Skill Explorer, Benchmarks & AST Linter Sandbox).
+- `packages/mcp-server` (`@spinnaker/mcp-server`): MCP server (`@modelcontextprotocol/sdk` + `zod`) and in-browser JSON-RPC 2.0 client exposing `spinnaker_list_components`, `spinnaker_get_component_contract`, `spinnaker_resolve_theme_tokens`, and `spinnaker_verify_ui_snippet`.
+- `apps/workbench` (`@spinnaker/workbench`): Interactive 6-tab verification studio (Color Explorer, Agent Steering Sandbox, Subtree Theming & Blueprint Migrator, Multi-Signal Comment Anchoring, Live MCP & Progressive Skill Explorer, Component Analyzer) with `en`, `pt-BR`, and `es` catalogs (`132` keys each).
 
 ## Agent Infrastructure
 - [UI Platform Architect](.agents/agents/ui-platform-architect.md): Main & subagent contract-first frontend architect.
@@ -16,8 +21,8 @@
 - [Full Context Spec](llms-full.txt): Complete API contracts, token values, and workflows.
 
 ## Commands
-- `pnpm build` — Build all workspace packages via Turborepo
-- `pnpm typecheck` — Strict TypeScript check across all packages
-- `pnpm lint` — Biome lint & formatting verification
-- `pnpm test` — Vitest unit tests across all packages
-- `pnpm test:e2e` — Playwright + Axe-Core WCAG AAA E2E suite
+- `pnpm run build` — Build all workspace packages via Turborepo (supports `VITE_BASE_PATH=/spinnaker/`)
+- `pnpm run typecheck` — Strict TypeScript check across all packages
+- `pnpm run lint` — Biome lint & formatting verification
+- `pnpm run test` — Vitest unit tests across all packages (`54` tests)
+- `pnpm run test:e2e` — Playwright + Axe-Core WCAG AAA E2E suite (`3` tests)
